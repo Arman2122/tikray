@@ -62,7 +62,12 @@ func (s *Service) Stats(ctx context.Context) Stats {
 	if err != nil {
 		return empty
 	}
-	raw, _ := s.xray.QueryStats(rctx, "", false)
+	raw, err := s.xray.QueryStats(rctx, "", false)
+	if err != nil {
+		// A zero sample would turn the next good cumulative reading into
+		// an apparent spike of all bytes transferred since xray started.
+		return empty
+	}
 
 	st, _ := s.store.State()
 	outOrder := make([]TrafficCounter, 0, len(st.Servers)+len(staticOutboundTags))

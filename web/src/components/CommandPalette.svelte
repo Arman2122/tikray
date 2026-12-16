@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusScope } from '../lib/focus';
   import type { Server } from '../lib/api';
 
   interface CommandItem {
@@ -24,7 +25,6 @@
 
   let query = $state('');
   let selectedIdx = $state(0);
-  let inputEl = $state<HTMLInputElement | null>(null);
 
   const items = $derived.by<CommandItem[]>(() => {
     const base: CommandItem[] = [
@@ -63,7 +63,6 @@
     if (open) {
       query = '';
       selectedIdx = 0;
-      setTimeout(() => inputEl?.focus(), 10);
     }
   });
 
@@ -83,6 +82,8 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
+    } else if (!(e.target instanceof HTMLInputElement)) {
+      return;
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (items.length > 0) selectedIdx = (selectedIdx + 1) % items.length;
@@ -107,14 +108,16 @@
       if (e.target === e.currentTarget) onClose();
     }}
   >
-    <div class="modal palette" role="dialog" aria-modal="true" aria-label="Command palette" tabindex="-1">
-      <input
-        bind:this={inputEl}
-        class="palette-input"
-        type="search"
-        placeholder="Jump to view, server, or action… (↑↓ Enter Esc)"
-        bind:value={query}
-      />
+    <div class="modal palette" use:focusScope role="dialog" aria-modal="true" aria-label="Command palette" tabindex="-1">
+      <div class="palette-input-row">
+        <input
+          aria-label="Search commands"
+          class="palette-input"
+          type="search"
+          placeholder="Jump to view, server, or action… (↑↓ Enter Esc)"
+          bind:value={query}
+        />
+      </div>
       <div class="palette-list">
         {#if items.length === 0}
           <div class="hint" style="padding: 18px; text-align: center">No matching commands.</div>

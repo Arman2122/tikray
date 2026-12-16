@@ -24,3 +24,25 @@ This ledger records every engineering ruling made while upgrading RouterOS/xray-
 - `Ruling: Set default GOMEMLIMIT=48MiB on deploy/tikray.Dockerfile and GOMEMLIMIT=24MiB on deploy/runner.Dockerfile while leaving GOGC at default — Keeps both Go daemons compact on 256–512 MB ARM64 MikroTik routers without increasing xray-core GC CPU overhead (supervisor.go strips GOMEMLIMIT and passes XRAY_GOMEMLIMIT=128MiB to xray-core independently) — Users with unusually large subscription lists can override GOMEMLIMIT via container env.`
 - `Ruling: Parse xhttp extra JSON (16 KiB cap, object-only, no secret echo on error), REALITY pqv (mldsa65Verify), and TLS ech (echConfigList) in internal/sharelink — Covers modern xray-core 25.x/26.x post-quantum REALITY, ECH, and XHTTP XMUX/downloadSettings share links natively without falling back to raw JSON — Malformed extra JSON rejects the link cleanly with a generic error.`
 - `Ruling: Copy ca-certificates.crt to /etc/ssl/certs/ca-certificates.crt in deploy/runner.Dockerfile — xray-core executes inside the FROM scratch runner container and needs root CAs to verify public TLS proxy outbounds, DoH resolvers (https://1.1.1.1/dns-query), and HTTPS observatory probes (https://www.gstatic.com/generate_204); without it every public HTTPS probe and TLS server failed with handshake errors — Adds ~200 KB to the runner image archive, which scripts/build-images.sh already copied into its build context.`
+
+## Post-release validation and reliability · 2026-12-16
+
+Ruling: Use Playwright Chromium as a development dependency against a disposable loopback HTTPS controller — the browser must exercise the embedded bundle and actual API contracts, including failure recovery — CI and release jobs need the headless browser and its Linux dependencies.
+
+Ruling: Bind optimistic edits to the accepted state snapshot and successful guarded writes — background reads and conflict responses previously advanced the revision of stale forms — concurrent edits require an explicit refresh and review.
+
+Ruling: Report an unavailable sample if either xray telemetry call fails and clear the graph baseline on data loss — an artificial zero produces a false spike on recovery — the graph loses its prior window after an interruption.
+
+Ruling: Compress immutable UI assets lazily in Go — the previous handler transferred uncompressed assets despite the documented gzip sizes — the first compatible request pays compression cost and the process retains compressed asset bytes.
+
+Ruling: Require certificate verification on every bootstrap download — a downloaded installer contains the expected archive digests and must itself arrive through a trusted channel — routers without working CA trust or time must stage trusted files offline.
+
+Ruling: Keep §8.5 physical acceptance open and measure the installed candidate using the new iperf3 client — CHR and a local loopback tool check cannot establish router capacity — model-specific recommendations remain pending until measured on both devices.
+
+Reproduction steps are in [Contributing](../../../CONTRIBUTING.md) and [hardware validation](../../wiki/Performance-and-Hardware-Tuning.md). The bootstrap tests check the source template and version selection. No RouterOS execution is implied by these tests.
+
+## v1.0.3 · 2026-12-16
+
+Ruling: Move the stable CHR target and 7.25 package filename to 7.25.3 while keeping the 7.25 release-line matcher and archived lab targets — verify the new stable patch on both architectures without excluding earlier patches — mirrors pinning the old installer filename must refresh their paths.
+
+Ruling: Import both signed image pairs on isolated CHR guests before publishing — the usual acceptance workflow builds separate watchdog fixtures and cannot prove that the exact public archives install — release jobs take longer and depend on MikroTik downloads.

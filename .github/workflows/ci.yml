@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -31,6 +34,10 @@ jobs:
             git status -s internal/ui/dist
             exit 1
           fi
+      - name: Exercise embedded UI over HTTPS
+        run: |
+          (cd web && npx --no-install playwright install --with-deps chromium --only-shell)
+          make test-browser
 
   test:
     name: Go vet & unit tests

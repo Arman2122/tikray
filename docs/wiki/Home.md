@@ -2,7 +2,7 @@
 
 Welcome to the official **tikray** documentation hub — everything you need to deploy, tune, operate, and troubleshoot **xray-core** natively on **MikroTik RouterOS v7**.
 
-> **Quick summary:** `tikray` pairs a hardened Go control plane (`tikray`, with an embedded 57 KB offline-first Web UI, HTTPS REST API, CLI, and native RouterOS reconciler) with a minimal `FROM scratch` data-plane supervisor (`tikray-runner`) that runs `xray-core` over TUN with deadline-backed trial rollbacks and zero-downtime hot server reloads.
+> **Quick summary:** `tikray` pairs a hardened Go control plane (`tikray`, with an embedded offline Web UI, HTTPS REST API, CLI, and native RouterOS reconciler) with a minimal `FROM scratch` data-plane supervisor (`tikray-runner`) that runs `xray-core` over TUN with deadline-backed trial rollbacks and live server changes when eligible.
 
 ---
 
@@ -26,7 +26,7 @@ Welcome to the official **tikray** documentation hub — everything you need to 
 4. **[Traffic Steering & Policies](Traffic-Steering-and-Policies.md)** — `direct` / `smart` / `full` modes, per-device & CIDR overrides, Kill Switch, IPv6 leak guard, RouterOS DHCP static lease conversion, domestic bypass, DNS, and existing NAT/FastTrack rules.
 5. **[Web UI & CLI Guide](Web-UI-and-CLI-Guide.md)** — Complete tour of the embedded Svelte 5 UI (live charts, topology flow, `Ctrl+K` Command Palette, share-link inspector) plus every `tikray` CLI command and environment variable.
 6. **[Updates, Watchdog & Rollbacks](Updates-Watchdog-and-Rollbacks.md)** — Four independent update lifecycles (`xray-core`, Geo, `tikray` blue/green, `tikray-runner`), hot reloads, native RouterOS watchdog, and encrypted backup/restore.
-7. **[Performance & Hardware Tuning](Performance-and-Hardware-Tuning.md)** — Hardware tiers (hAP ax²/ax³, RB5009, L009, Chateau, CCR2xxx, CHR), `GOMEMLIMIT` memory budgets, FastTrack domestic offload, and flash longevity.
+7. **[Performance & Hardware Tuning](Performance-and-Hardware-Tuning.md)** — Installer thresholds, runtime memory targets, TCP and UDP benchmark procedure, and release evidence.
 8. **[Troubleshooting & Emergency Recovery](Troubleshooting-and-Emergency-Recovery.md)** — `tikray-emergency-off`, admin password reset, bridge/NAT repair, `degraded` diagnostics, `untested` RouterOS `7.26+` notices, and `keep`/`purge` uninstall.
 9. **[FAQ](FAQ.md)** — Answers to the most frequently asked operational, licensing, and security questions.
 
@@ -34,6 +34,6 @@ Welcome to the official **tikray** documentation hub — everything you need to 
 
 ## Supported Baseline (v1.0.0)
 
-- **MikroTik RouterOS:** `7.25.1` (`7.25.x` stable), `7.24.6` (`7.24.x` long-term), `7.23.8` (`7.23.x`), and forward-compatible `7.26+` canonical releases.
+- **MikroTik RouterOS:** `7.25.3` (`7.25.x` stable), `7.24.6` (`7.24.x` long-term), `7.23.8` (`7.23.x`), and manually packaged, untested `7.26+` canonical releases.
 - **Architectures:** `arm64` and `amd64` (x86_64 CHR).
 - **`xray-core`:** `v26.1.18` through `v26.11.9` (never bundled; downloaded and cryptographically verified at runtime or staged offline).

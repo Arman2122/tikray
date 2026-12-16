@@ -6,7 +6,7 @@ Every management task in `tikray` works consistently across all three surfaces: 
 
 ## 1. Embedded Web UI Tour
 
-Access the Web UI at `https://<router-ip>` (printed at installation). It is compiled directly into the `tikray` binary (~57 KB gzipped), enforces strict CSP + `SameSite=Strict` + HMAC CSRF protection, and supports Dark & Light themes.
+Access the Web UI at `https://<router-ip>` (printed at installation). It is compiled directly into the `tikray` binary, enforces strict CSP + `SameSite=Strict` + HMAC CSRF protection, and supports Dark & Light themes.
 
 ### Keyboard Shortcuts & Command Palette
 - Press **`Ctrl+K`** (Windows/Linux) or **`⌘K`** (macOS) from anywhere to open the **Command Palette**:

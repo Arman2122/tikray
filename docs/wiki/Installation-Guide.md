@@ -9,11 +9,13 @@ This guide walks through installing **tikray** on a MikroTik RouterOS v7 router 
 ## 1. Prerequisites on MikroTik RouterOS
 
 ### Supported RouterOS Versions
-- **Lab-verified:** `7.25.1` (`7.25.x` stable), `7.24.6` (`7.24.x` long-term), and `7.23.8` (`7.23.x`).
-- **Forward-compatible:** Canonical `7.26+` stable/long-term releases (surfaced with a non-blocking `untested` badge until verified in CHR CI).
+- **Packaged lines:** `7.25.3` (`7.25.x` stable), `7.24.6` (`7.24.x` long-term), and `7.23.8` (`7.23.x`).
+- **Manual packaging only, untested:** Canonical `7.26+` stable/long-term releases (surfaced with a non-blocking `untested` badge until verified in CHR CI).
 - **Refused:** RouterOS v6, pre-`7.23.8`, `.0` patches, and `beta` / `rc` / `testing` / `development` channels.
 
 ### Required RouterOS Setup
+
+Take a current router backup and keep local management access. Run `/system/resource/print` first. The installer requires 128 MiB free RAM and 150 MiB plus three times the combined archive size free on the selected ext4 disk. See [hardware validation](Performance-and-Hardware-Tuning.md) for sizing and measurement.
 
 1. **Install the matching `container` extra package**
    - Download the MikroTik `extra-packages` archive matching your exact RouterOS version and architecture (`arm64` or `x86`), upload `container-<version>-<arch>.npk` to the router root, and run `/system/reboot`.
@@ -45,12 +47,13 @@ This guide walks through installing **tikray** on a MikroTik RouterOS v7 router 
 
 ## 2. Fast Install Directly on MikroTik (Recommended — No Go Required)
 
-Every GitHub Release ships signed multi-arch container archives (`tikray-{arm64,amd64}.tar`, `tikray-runner-{arm64,amd64}.tar`), Cosign signatures (`*.tar.sig` + `publisher.pub`), pre-packaged installers (`install-7.25.1-{arm64,amd64}.rsc`, `install-7.24.6-{arm64,amd64}.rsc`, `install-7.23.8-{arm64,amd64}.rsc`), `uninstall.rsc`, and an auto-detecting `bootstrap.rsc`.
+Every GitHub Release ships signed multi-arch container archives (`tikray-{arm64,amd64}.tar`, `tikray-runner-{arm64,amd64}.tar`), Cosign signatures (`*.tar.sig` + `publisher.pub`), pre-packaged installers (`install-7.25.3-{arm64,amd64}.rsc`, `install-7.24.6-{arm64,amd64}.rsc`, `install-7.23.8-{arm64,amd64}.rsc`), `uninstall.rsc`, and an auto-detecting `bootstrap.rsc`.
 
-Open **WinBox → New Terminal** (or SSH to your router) and paste:
+Check that the router clock and trusted CA certificates are up to date. Run the following in WinBox Terminal or SSH, one line at a time. Stop if a command fails. The middle line also enables certificate checks in older bootstrap releases. If certificate verification fails, use the [offline procedure](Offline-and-Censored-Networks.md).
 
 ```routeros
-/tool/fetch url="https://github.com/Arman2122/tikray/releases/latest/download/bootstrap.rsc" dst-path="tikray-bootstrap.rsc"
+/tool/fetch check-certificate=yes url="https://github.com/Arman2122/tikray/releases/latest/download/bootstrap.rsc" dst-path="tikray-bootstrap.rsc"
+:global tikrayCheckCert true
 /import file-name="tikray-bootstrap.rsc"
 ```
 
@@ -64,7 +67,7 @@ Open **WinBox → New Terminal** (or SSH to your router) and paste:
 > :global tikrayWanList "ISP-WAN"
 > /import file-name="tikray-bootstrap.rsc"
 > ```
-> If you have imported Mozilla root CA certificates into RouterOS, also set `:global tikrayCheckCert true` (and add `check-certificate=yes` to the `/tool/fetch` line) to enforce TLS CA verification during bootstrap.
+> The packager verifies image signatures. The installer contains the expected archive digests. Obtain it from a trusted source, including when you use a mirror.
 
 ### Manual Download or Packaging (Advanced / Custom Mirror / RouterOS 7.26+)
 
@@ -73,7 +76,7 @@ Open **WinBox → New Terminal** (or SSH to your router) and paste:
 
 ```sh
 go run ./cmd/tikray-installer \
-  -version 7.25.1 \
+  -version 7.25.3 \
   -arch arm64 \
   -images ./release-images \
   -key ./publisher.pub \
@@ -103,7 +106,7 @@ Override any of these global variables in the **same terminal session** before `
 | `tikrayOffline` | `false` | Set `true` for air-gapped installation from staged disk files |
 | `tikrayShowSetup` | `false` | Optional interactive mode to print setup code at install end |
 | `tikrayReuseID` | `""` | Previous public installation ID when reinstalling onto kept `/data` |
-| `tikrayCheckCert` | `false` | Bootstrap only: pass `check-certificate=yes` to `/tool/fetch` |
+| `tikrayCheckCert` | Legacy only | Set to `true` for older releases. The current bootstrap always checks server certificates. |
 | `tikrayBaseURL` | release tag URL | Bootstrap only: override HTTPS mirror URL for release assets |
 
 ### What the Installer Provisions Safely

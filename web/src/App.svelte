@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte';
   import {
     api,
     ApiError,
@@ -62,6 +63,10 @@
 
   // Auth phase
   let loadingAuth = $state(true);
+  let authUnavailable = $state(false);
+  let liveUnavailable = $state(false);
+  let stateUnavailable = $state(false);
+  let signingOut = $state(false);
   let setupRequired = $state(false);
   let signedIn = $state(false);
   let username = $state('');
@@ -79,7 +84,11 @@
 
   function recordStatsSample(next: ServiceStats): void {
     stats = next;
-    if (!next.available) return;
+    if (!next.available) {
+      lastCounter = null;
+      rateHistory = [];
+      return;
+    }
     const now = Date.now();
     const tun = next.inbounds.find((i) => i.tag === 'tun-in');
     let down = 0;
@@ -129,123 +138,186 @@
     }
   }
 
+  // A slow response from an earlier session must not repopulate a new one.
+  let liveRequest = 0;
+  let eventRequest = 0;
+  let stateRequest = 0;
+
+  function resetSession(): void {
+    liveRequest++;
+    eventRequest++;
+    stateRequest++;
+    signedIn = false;
+    username = '';
+    status = stateData = stats = lastCounter = null;
+    rateHistory = [];
+    events = [];
+    bootId = '';
+    liveUnavailable = stateUnavailable = false;
+    paletteOpen = mobileMenu = eventsPaused = false;
+    toast.items = [];
+  }
+
   async function checkAuth(): Promise<void> {
     loadingAuth = true;
+    authUnavailable = false;
     try {
       const a = await api.getAuthState();
       setupRequired = a.setup_required;
-      signedIn = a.signed_in;
-      if (signedIn) {
-        const sess = await api.getSession();
-        username = sess.username ?? 'admin';
-        await refreshAll();
-      }
-    } catch {
-      signedIn = false;
+      if (a.signed_in) await handleAuthenticated();
+    } catch (err) {
+      authUnavailable = !(err instanceof ApiError && err.status === 401);
     } finally {
       loadingAuth = false;
     }
   }
 
+  async function refreshLive(): Promise<void> {
+    const id = ++liveRequest;
+    const [st, counters] = await Promise.allSettled([api.getStatus(), api.getStats()]);
+    if (id !== liveRequest) return;
+    liveUnavailable = st.status === 'rejected' || counters.status === 'rejected';
+    if (st.status === 'fulfilled') status = st.value;
+    if (counters.status === 'fulfilled') {
+      recordStatsSample(counters.value);
+    } else {
+      stats = lastCounter = null;
+      rateHistory = [];
+    }
+  }
+
+  async function refreshState(): Promise<void> {
+    const id = ++stateRequest;
+    try {
+      const next = await api.getState();
+      if (id !== stateRequest) return;
+      stateData = api.acceptState(next);
+      stateUnavailable = false;
+    } catch {
+      if (id === stateRequest) stateUnavailable = true;
+    }
+  }
+
   async function refreshAll(): Promise<void> {
-    const [stRes, stateRes, statsRes] = await Promise.allSettled([
-      api.getStatus(),
-      api.getState(),
-      api.getStats()
-    ]);
-    if (stRes.status === 'fulfilled') status = stRes.value;
-    if (stateRes.status === 'fulfilled') stateData = stateRes.value;
-    if (statsRes.status === 'fulfilled') recordStatsSample(statsRes.value);
-    await pollEvents(false);
+    if (!signedIn) return;
+    await Promise.all([refreshLive(), refreshState(), pollEvents(false)]);
   }
 
   async function pollEvents(incremental: boolean): Promise<void> {
+    const id = ++eventRequest;
     try {
       const lastSeq = incremental && events.length > 0 ? events[events.length - 1].seq : 0;
       const res = await api.getEvents(lastSeq);
+      if (id !== eventRequest) return;
       if (res.bootId && bootId && res.bootId !== bootId) {
-        // Control plane restarted — seq reset from 1, reload full ring buffer.
-        bootId = res.bootId;
-        const fresh = await api.getEvents(0);
+        // Keep the previous cursor until the whole replacement ring arrives.
+        const fresh = lastSeq ? await api.getEvents(0) : res;
+        if (id !== eventRequest) return;
+        bootId = fresh.bootId;
         events = fresh.events;
-        toast.info('Control plane restarted — refreshed event log.');
+        toast.info('Control plane restarted. Refreshed event log.');
         return;
       }
       if (res.bootId) bootId = res.bootId;
-      if (!incremental || lastSeq === 0) {
+      if (!lastSeq) {
         events = res.events;
       } else if (res.events.length > 0) {
         events = [...events, ...res.events].slice(-200);
       }
     } catch {
-      // Ignore transient poll errors; 401 is handled globally.
+      // Retry from the same cursor. A 401 is handled globally.
     }
   }
 
   async function handleAuthenticated(): Promise<void> {
+    // Setup can already have consumed the one-time code. Recover via the
+    // session cookie if the following profile request is interrupted.
     setupRequired = false;
+    try {
+      const sess = await api.getSession();
+      username = sess.username ?? 'admin';
+    } catch (err) {
+      authUnavailable = !(err instanceof ApiError && err.status === 401);
+      return;
+    }
     signedIn = true;
-    const sess = await api.getSession();
-    username = sess.username ?? 'admin';
     await refreshAll();
   }
 
-  async function signOut(): Promise<void> {
-    try {
-      await api.logout();
-    } catch {
-      // Clear local session regardless.
-    }
-    signedIn = false;
-    status = null;
-    stateData = null;
-    stats = null;
-    events = [];
+  async function openMenu(): Promise<void> {
+    mobileMenu = true;
+    await tick();
+    document.querySelector<HTMLElement>('#navigation [aria-current="page"]')?.focus();
   }
 
-  $effect(() => {
+  async function signOut(): Promise<void> {
+    if (signingOut) return;
+    signingOut = true;
+    try {
+      await api.logout();
+      resetSession();
+    } catch {
+      if (signedIn) toast.err('Could not sign out. Check the connection and try again.');
+    } finally {
+      signingOut = false;
+    }
+  }
+
+  onMount(() => {
     onUnauthorized(() => {
       if (signedIn) {
-        signedIn = false;
+        resetSession();
         toast.warn('Your session expired. Sign in again.');
       }
     });
     const onPop = () => {
+      mobileMenu = false;
       view = viewFromPath();
     };
+    const desktop = window.matchMedia('(min-width: 821px)');
+    const onResize = () => { mobileMenu = false; };
+    desktop.addEventListener('change', onResize);
     const onGlobalKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (signedIn) paletteOpen = !paletteOpen;
-      } else if (e.key === 'Escape' && mobileMenu) {
+        if (signedIn && (paletteOpen || !document.querySelector('[role="dialog"]'))) {
+          paletteOpen = !paletteOpen;
+        }
+      } else if (e.key === 'Escape' && mobileMenu && !paletteOpen) {
         mobileMenu = false;
+        tick().then(() => document.getElementById('menu-trigger')?.focus());
       }
     };
     window.addEventListener('popstate', onPop);
     window.addEventListener('keydown', onGlobalKey);
     checkAuth();
     return () => {
+      desktop.removeEventListener('change', onResize);
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('keydown', onGlobalKey);
     };
   });
 
-  // Live background polling while signed in
+  // Schedule after completion so a slow router never builds up a poll queue.
   $effect(() => {
     if (!signedIn) return;
-    const statusTimer = setInterval(async () => {
-      const [stRes, statsRes] = await Promise.allSettled([api.getStatus(), api.getStats()]);
-      if (stRes.status === 'fulfilled') status = stRes.value;
-      if (statsRes.status === 'fulfilled') recordStatsSample(statsRes.value);
-    }, 5000);
-    const eventTimer = setInterval(() => {
-      if (!eventsPaused) {
-        pollEvents(true);
-      }
-    }, 3000);
+    let stopped = false;
+    function repeat(delay: number, run: () => Promise<void>) {
+      const poll = async () => {
+        await run();
+        if (!stopped) timer = setTimeout(poll, delay);
+      };
+      let timer = setTimeout(poll, delay);
+      return () => clearTimeout(timer);
+    }
+    const stopLive = repeat(5000, refreshLive);
+    const stopEvents = repeat(3000, async () => {
+      if (!eventsPaused) await pollEvents(true);
+    });
     return () => {
-      clearInterval(statusTimer);
-      clearInterval(eventTimer);
+      stopped = true;
+      stopLive();
+      stopEvents();
     };
   });
 
@@ -256,6 +328,14 @@
   <div class="auth-page">
     <div class="hint">Connecting to tikray…</div>
   </div>
+{:else if authUnavailable}
+  <div class="auth-page">
+    <div class="auth-card stack">
+      <h1 class="page-title">Cannot reach tikray</h1>
+      <p class="hint" role="alert">Check your connection to the router and retry.</p>
+      <button class="btn btn-primary" onclick={checkAuth}>Retry</button>
+    </div>
+  </div>
 {:else if !signedIn}
   <SetupLogin {setupRequired} onAuthenticated={handleAuthenticated} />
 {:else}
@@ -264,7 +344,7 @@
       <div class="sidebar-scrim" role="presentation" onclick={() => (mobileMenu = false)}></div>
     {/if}
 
-    <aside class="sidebar {mobileMenu ? 'open' : ''}">
+    <aside id="navigation" class="sidebar {mobileMenu ? 'open' : ''}">
       <div class="brand-row">
         <div class="brand">
           <div class="brand-mark">
@@ -316,6 +396,7 @@
             <button
               type="button"
               class="nav-item {view === item.id ? 'active' : ''}"
+              aria-current={view === item.id ? 'page' : undefined}
               onclick={() => navigate(item.id)}
             >
               <Icon name={item.icon} size={15} />
@@ -353,6 +434,7 @@
             class="btn btn-ghost btn-icon"
             title="Sign Out"
             aria-label="Sign Out"
+            disabled={signingOut}
             onclick={signOut}
           >
             <Icon name="logout" size={14} />
@@ -361,14 +443,17 @@
       </div>
     </aside>
 
-    <div class="main-col">
+    <div class="main-col" inert={mobileMenu}>
       <header class="mobile-topbar">
         <div class="row" style="gap: 8px; min-width: 0; flex: 1; flex-wrap: nowrap">
           <button
             type="button"
             class="btn btn-ghost btn-icon"
+            id="menu-trigger"
             aria-label="Open menu"
-            onclick={() => (mobileMenu = !mobileMenu)}
+            aria-controls="navigation"
+            aria-expanded={mobileMenu}
+            onclick={openMenu}
           >
             <Icon name="menu" size={18} />
           </button>
@@ -395,6 +480,16 @@
       </header>
 
       <main class="content">
+        {#if liveUnavailable || stateUnavailable}
+          <div class="alert warn row-between" role="alert" style="margin-bottom: 16px">
+            <span>{stateUnavailable
+              ? 'Could not load configuration. Retry before editing.'
+              : 'Live updates interrupted. The last router status may be out of date.'}</span>
+            <button class="btn btn-sm" onclick={() => stateUnavailable ? refreshAll() : refreshLive()}>
+              Retry
+            </button>
+          </div>
+        {/if}
         {#key view}
           <div class="view-enter">
             {#if view === 'dashboard'}
@@ -432,7 +527,11 @@
                   <Icon name="refresh" size={13} /> Refresh
                 </button>
               </div>
-              {#if view === 'servers'}
+              {#if !stateData && view !== 'events' && view !== 'updates'}
+                {#if !stateUnavailable}
+                  <p class="hint" role="status">Loading configuration…</p>
+                {/if}
+              {:else if view === 'servers'}
                 <Servers {status} {stateData} onRefresh={refreshAll} />
               {:else if view === 'devices'}
                 <Devices {status} {stateData} onRefresh={refreshAll} />
@@ -476,7 +575,7 @@
     {#each toast.items as item (item.id)}
       <div class="toast {item.kind}">
         <span>{item.message}</span>
-        <button class="btn btn-ghost btn-sm" style="padding: 1px 6px" onclick={() => toast.dismiss(item.id)}>×</button>
+        <button class="btn btn-ghost btn-sm" style="padding: 1px 6px" aria-label="Dismiss notification" onclick={() => toast.dismiss(item.id)}>×</button>
       </div>
     {/each}
   </div>

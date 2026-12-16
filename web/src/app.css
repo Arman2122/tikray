@@ -1537,6 +1537,7 @@ tbody tr:hover td {
 
 @keyframes topoPulse {
   0% {
+    visibility: hidden;
     transform: translateX(-100%);
   }
   100% {
@@ -1644,6 +1645,7 @@ tbody tr:hover td {
 }
 
 .palette-input {
+  min-width: 0;
   flex: 1;
   background: transparent;
   border: none;
@@ -1757,11 +1759,13 @@ tbody tr:hover td {
     width: 268px;
     max-width: 84vw;
     padding: calc(14px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+    visibility: hidden;
     transform: translateX(-100%);
     transition: transform 200ms var(--ease);
     box-shadow: var(--shadow-lg);
   }
   .sidebar.open {
+    visibility: visible;
     transform: translateX(0);
   }
   .sidebar-scrim {
@@ -2011,5 +2015,14 @@ tbody tr:hover td {
   }
   .telemetry-cell:last-child {
     border-bottom: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

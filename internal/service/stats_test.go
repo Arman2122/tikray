@@ -9,9 +9,10 @@ import (
 )
 
 type fakeXrayStats struct {
-	sys   xray.SysStats
-	stats []xray.Stat
-	err   error
+	queryErr error
+	sys      xray.SysStats
+	stats    []xray.Stat
+	err      error
 }
 
 func (f *fakeXrayStats) SysStats(context.Context) (xray.SysStats, error) {
@@ -25,7 +26,7 @@ func (f *fakeXrayStats) QueryStats(context.Context, string, bool) ([]xray.Stat, 
 	if f.err != nil {
 		return nil, f.err
 	}
-	return f.stats, nil
+	return f.stats, f.queryErr
 }
 
 func TestStatsFiltersKnownTagsAndHandlesUnavailable(t *testing.T) {
@@ -77,5 +78,15 @@ func TestStatsFiltersKnownTagsAndHandlesUnavailable(t *testing.T) {
 	down := e.s.Stats(t.Context())
 	if down.Available || down.Sys != nil || len(down.Outbounds) != 0 || len(down.Inbounds) != 0 {
 		t.Fatalf("down stats = %+v", down)
+	}
+}
+
+func TestStatsDoesNotReportZeroTrafficAfterFailedCounterRead(t *testing.T) {
+	e := newEnv(t)
+	fx := &fakeXrayStats{queryErr: context.DeadlineExceeded}
+	e.s = e.newService(Config{Xray: fx})
+	got := e.s.Stats(t.Context())
+	if got.Available || got.Inbounds == nil || got.Outbounds == nil || len(got.Inbounds)+len(got.Outbounds) != 0 {
+		t.Fatal("failed counter query should yield unavailable stats with empty arrays")
 	}
 }

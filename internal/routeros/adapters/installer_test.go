@@ -161,10 +161,10 @@ func TestInstallerSupportsLatestRouterOSReleases(t *testing.T) {
 			reject:    []string{"7.26.0", "7.25.1", "7.27", "7.26beta1"},
 		},
 		{
-			version:   "7.25.1",
+			version:   "7.25.3",
 			arch:      "arm64",
 			wantRegex: `^7\.25(\.[1-9][0-9]*)?$`,
-			accept:    []string{"7.25", "7.25.1", "7.25.2", "7.25.10"},
+			accept:    []string{"7.25", "7.25.1", "7.25.2", "7.25.3", "7.25.10"},
 			reject:    []string{"7.25.0", "7.24.6", "7.23.8", "7.26", "7.25beta1"},
 		},
 		{

@@ -17,7 +17,7 @@ body:
     id: routeros_version
     attributes:
       label: MikroTik RouterOS Version & Model
-      placeholder: "e.g. RouterOS 7.25.1 on RB5009UG+S+IN (arm64) or CHR x86_64"
+      placeholder: "e.g. RouterOS 7.25.3 on RB5009UG+S+IN (arm64) or CHR x86_64"
     validations:
       required: true
   - type: input

@@ -378,6 +378,7 @@ export class ApiError extends Error {
 
 let csrfToken = '';
 let currentEtag = '';
+let sessionGeneration = 0;
 let unauthorizedHandler: (() => void) | null = null;
 
 export function setCsrfToken(token: string): void {
@@ -385,6 +386,7 @@ export function setCsrfToken(token: string): void {
 }
 
 export function clearSessionState(): void {
+  sessionGeneration++;
   csrfToken = '';
   currentEtag = '';
 }
@@ -400,12 +402,14 @@ interface RequestOptions {
   contentType?: string;
   useIfMatch?: boolean;
   publicRoute?: boolean;
+  timeout?: number;
 }
 
 async function request<T>(
   path: string,
   opts: RequestOptions = {}
 ): Promise<{ data: T; headers: Headers; etag: string }> {
+  const generation = sessionGeneration;
   const method = opts.method ?? 'GET';
   const headers = new Headers();
   if (opts.rawBody !== undefined) {
@@ -418,7 +422,10 @@ async function request<T>(
   if (method !== 'GET' && method !== 'HEAD' && csrfToken && !opts.publicRoute) {
     headers.set('X-Tikray-CSRF', csrfToken);
   }
-  if (opts.useIfMatch && currentEtag) {
+  if (opts.useIfMatch) {
+    if (!currentEtag) {
+      throw new ApiError(409, 'missing_state', 'Refresh the configuration before saving.');
+    }
     headers.set('If-Match', currentEtag);
   }
 
@@ -426,19 +433,20 @@ async function request<T>(
     method,
     headers,
     credentials: 'same-origin',
+    signal: opts.timeout ? AbortSignal.timeout(opts.timeout) : undefined,
     body: opts.rawBody !== undefined ? opts.rawBody : opts.body !== undefined ? JSON.stringify(opts.body) : undefined
   });
 
   const etag = resp.headers.get('ETag') ?? '';
-  if (etag) {
-    currentEtag = etag;
-  }
-
-  if (resp.status === 204) {
-    return { data: undefined as T, headers: resp.headers, etag };
-  }
-
   const text = await resp.text();
+  if (generation !== sessionGeneration) {
+    throw new ApiError(401, 'session_ended', 'Session ended.');
+  }
+  // Polls and error replies carry the server's latest revision. Neither
+  // represents the configuration the user actually edited. Advance only
+  // after our own guarded writes (bulk imports chain several in a row).
+  if (resp.ok && opts.useIfMatch) currentEtag = etag;
+
   let parsed: unknown = undefined;
   if (text) {
     try {
@@ -459,19 +467,24 @@ async function request<T>(
     throw new ApiError(
       resp.status,
       errObj.error ?? 'http_error',
-      errObj.detail ?? (text || resp.statusText),
+      errObj.error === 'conflict'
+        ? 'Configuration changed elsewhere. Refresh and review the changes before saving.'
+        : errObj.detail || resp.statusText,
       errObj.result,
       Number.isFinite(retryAfter) ? retryAfter : undefined
     );
   }
 
+  if (resp.status !== 204 && parsed === undefined) {
+    throw new ApiError(502, 'invalid_response', 'Unexpected response from the controller.');
+  }
   return { data: parsed as T, headers: resp.headers, etag };
 }
 
 export const api = {
   // Auth
   async getAuthState(): Promise<AuthState> {
-    return (await request<AuthState>('/v1/auth/state', { publicRoute: true })).data;
+    return (await request<AuthState>('/v1/auth/state', { publicRoute: true, timeout: 12000 })).data;
   },
   async setup(code: string, username: string, password: string): Promise<SessionInfo> {
     const { data } = await request<SessionInfo>('/v1/auth/setup', {
@@ -492,12 +505,12 @@ export const api = {
     return data;
   },
   async getSession(): Promise<SessionInfo> {
-    const { data } = await request<SessionInfo>('/v1/auth/session');
+    const { data } = await request<SessionInfo>('/v1/auth/session', { timeout: 12000 });
     setCsrfToken(data.csrf_token);
     return data;
   },
   async logout(): Promise<void> {
-    await request<void>('/v1/auth/logout', { method: 'POST' });
+    await request<void>('/v1/auth/logout', { method: 'POST', timeout: 12000 });
     clearSessionState();
   },
   async changePassword(current: string, next: string): Promise<void> {
@@ -522,17 +535,22 @@ export const api = {
 
   // Status, State, Stats, Events
   async getStatus(): Promise<ServiceStatus> {
-    return (await request<ServiceStatus>('/v1/status')).data;
+    return (await request<ServiceStatus>('/v1/status', { timeout: 12000 })).data;
   },
   async getStats(): Promise<ServiceStats> {
-    return (await request<ServiceStats>('/v1/stats')).data;
+    return (await request<ServiceStats>('/v1/stats', { timeout: 12000 })).data;
   },
-  async getState(): Promise<State> {
-    return (await request<State>('/v1/state')).data;
+  async getState(): Promise<{ data: State; etag: string }> {
+    return request<State>('/v1/state', { timeout: 12000 });
+  },
+  // Only install the revision if the corresponding form will be rendered.
+  acceptState(snapshot: { data: State; etag: string }): State {
+    currentEtag = snapshot.etag;
+    return snapshot.data;
   },
   async getEvents(after = 0): Promise<{ events: ServiceEvent[]; bootId: string }> {
     const q = after > 0 ? `?after=${after}` : '';
-    const { data, headers } = await request<ServiceEvent[]>(`/v1/events${q}`);
+    const { data, headers } = await request<ServiceEvent[]>(`/v1/events${q}`, { timeout: 12000 });
     return { events: data, bootId: headers.get('X-Tikray-Boot-ID') ?? '' };
   },
   async applyNow(): Promise<ArtifactResult> {

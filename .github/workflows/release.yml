@@ -19,7 +19,7 @@ permissions:
 jobs:
   release:
     name: Build, verify and publish release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
@@ -37,6 +37,8 @@ jobs:
       - name: Verify Web UI & Go tests
         run: |
           (cd web && npm ci --no-audit --no-fund && npm run check && npm run build)
+          (cd web && npx --no-install playwright install --with-deps chromium --only-shell)
+          make test-browser
           make test
           make race
 
@@ -87,7 +89,7 @@ jobs:
           umask 022
           chmod 0644 out/publisher.pub out/*.tar.sig
           go build -o "$RUNNER_TEMP/tikray-installer" ./cmd/tikray-installer
-          for ver in 7.25.1 7.24.6 7.23.8; do
+          for ver in 7.25.3 7.24.6 7.23.8; do
             for arch in arm64 amd64; do
               "$RUNNER_TEMP/tikray-installer" \
                 -version "$ver" -arch "$arch" \
@@ -116,6 +118,11 @@ jobs:
           format: spdx-json
           output-file: out/tikray-${{ env.RELEASE_TAG }}.spdx.json
           upload-artifact: false
+
+      - name: Import signed release archives on RouterOS 7.25.3
+        run: |
+          scripts/lab-deps.sh
+          scripts/test-release-chr.sh 7.25.3
 
       - name: Push images to GHCR
         if: startsWith(github.ref, 'refs/tags/')
@@ -152,6 +159,7 @@ jobs:
           name: "tikray ${{ env.RELEASE_TAG }}"
           body_path: out/RELEASE_NOTES.md
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             out/*.tar
             out/*.tar.sig

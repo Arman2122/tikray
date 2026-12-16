@@ -4,9 +4,9 @@
 
 ---
 
-## Why tikray Works Seamlessly Behind Censorship
+## What works offline
 
-1. **Zero-CDN Embedded Web UI:** The Svelte 5 interface (~57 KB gzipped) is compiled into the `tikray` binary (`go:embed`). Opening the UI makes **zero external requests** — no Google Fonts, no icon CDNs, no analytics.
+1. **Zero-CDN Embedded Web UI:** The Svelte 5 interface is compiled into the `tikray` binary (`go:embed`). Opening the UI makes **zero external requests** — no Google Fonts, no icon CDNs, no analytics.
 2. **Four Fetch Tiers:** Every `xray-core` and Geo update automatically supports:
    - Direct upstream HTTPS fetch
    - **Proxy fallback through your active `xray-core` tunnel** (when GitHub is blocked on WAN)
@@ -28,7 +28,7 @@ Complete the RouterOS prerequisites from the [Installation Guide](Installation-G
 | `tikray-<arch>.tar` | `disk1/tikray/images/tikray-<arch>.tar` |
 | `tikray-runner-<arch>.tar` | `disk1/tikray/images/tikray-runner-<arch>.tar` |
 | `Xray-linux-arm64-v8a.zip` (or `Xray-linux-64.zip`) | `disk1/tikray/data/inbox/` |
-| Signed `index.json` + `index.json.sig` (or upstream `.dgst`) | `disk1/tikray/data/inbox/` |
+| Signed `index.json` + `index.json.sig` | `disk1/tikray/data/inbox/` |
 | Independently trusted ECDSA P-256 index public key (`PKIX PEM`) | `disk1/tikray/data/state/index.pub` |
 
 > **Separate trust keys:** The container image publisher key (`publisher.pub`, verified by Cosign + installer SHA-512 chunks) and the `xray-core` hash index key (`index.pub`, ECDSA P-256) are independent keys for separate supply chains.

@@ -1,18 +1,15 @@
 # tikray handoff
 
-M3a merged into main in [PR #7](https://github.com/Arman2122/tikray/pull/7) at `acf1dab`. M3b Task 5 (geo) and Task 6b (container image update and rollback) passed their three-target CHR checks on `m3b-routeros`. Task 6b used the signed `8b91d54` kit, with five watchdog cases per target verified on 2026-11-17. The final M3a CHR runs used
-the signed images and test harness from clean commit `57d40cb`. Start with
-the [M3 ledger](m3/ledger.md) for results and decisions, the
-[approved plan](../superpowers/plans/2026-11-06-m3-routeros.md) for the
-delivery split, and the [owner instructions](../../routeros/README.md) for
-installation, emergency off and removal.
+Start with [the operator guide](../../README.md), the [M4 and M5 ledger](m4-m5/ledger.md) and [the changelog](../../CHANGELOG.md). The web UI ships in the controller. After editing it, rebuild the embedded bundle and run `make test-browser` on Linux. See [Contributing](../../CONTRIBUTING.md) for setup.
+
+The recorded [CHR suites](../../test/e2e/results/) describe specific virtual targets and revisions. The [hardware procedure](../wiki/Performance-and-Hardware-Tuning.md) covers the outstanding hAP ax³ and RB5009 measurements in spec §8.5. The [M3 ledger](m3/ledger.md) and milestone sections below preserve the earlier lab history.
 
 ## What tikray is
 
 tikray is an xray-core **client** for MikroTik RouterOS v7. It connects a router to existing VLESS, VMess, Trojan and Shadowsocks servers; it does not create accounts. It runs as two RouterOS containers:
 
-- **tikray** is the control plane. It holds the desired state, renders the xray config, and serves the HTTPS API and CLI. On a managed installation it also reconciles the router's traffic rules. The web UI comes in M4.
-- **tikray-runner** is the data plane. It is PID 1 of its container and supervises xray. It applies every config through a trial with automatic rollback.
+- **tikray** is the control plane. It holds the desired state, renders the xray config, and serves the HTTPS API and CLI. On a managed installation it also reconciles the router's traffic rules. It serves the embedded Svelte UI.
+- **tikray-runner** is the data plane. It is PID 1 of its container and supervises xray. It supervises rollback trials and can adopt eligible live server changes.
 
 Steering is hybrid: domestic traffic goes direct and the rest goes through xray. xray-core, geo data and tikray update independently, with verification and rollback. Supported targets are ARM64 and amd64/CHR.
 
@@ -31,7 +28,7 @@ Steering is hybrid: domestic traffic goes direct and the rest goes through xray.
 | M3a: RouterOS integration | Merged in PR #7. All three targets passed installer 6/6, routing 9/9 and uninstall 4/4. | [Ledger and image hashes](m3/ledger.md), [CHR results](../../test/e2e/results/) |
 | M3b: geo, image updates and CHR CI | Task 5 implements verified geo updates, guarded native diffs, rollback and restart recovery. Task 6b passed all five watchdog cases on each of the three CHR targets using signed `8b91d54`, including rapid restart WAN protection and real reboot recovery. The results were verified on 2026-11-17. Task 8 passed the six outage checks on all three targets with signed revision 2852272. The planned runner-update regression also passed with the retained UDP and DNS witnesses. Rollback to the authentic pre-UDP controller passed on both x86 releases. All eight hosted CHR jobs passed on signed source 6788352. The nightly workflow selects 7.25 arm64, which also passed the local outage matrix. | [Delivery plan](../superpowers/plans/2026-11-06-m3-routeros.md) |
 | M4: web UI | Done (`web/` Svelte 5 + Vite + TS embedded via `internal/ui`, mounted in `tikray serve`, plus `boot_id`, live `/v1/stats`, `/v1/geo`, `/v1/routeros/leases/static`, `/v1/inbox/*`, `/v1/backup/*`) | [`m4-m5/ledger.md`](m4-m5/ledger.md) |
-| M5: v1.0 (RouterOS 7.25.1/7.24.6 + xray 26.11.9 upgrade, encrypted backups, open-source docs, release & xray-watch workflows, verification) | Done (physical hardware benchmark remains optional for real-device owners) | [`m4-m5/ledger.md`](m4-m5/ledger.md), [`README.md`](../../README.md) |
+| M5: v1.0 (RouterOS 7.25.1/7.24.6 + xray 26.11.9 upgrade, encrypted backups, open-source docs, release & xray-watch workflows, verification) | Release shipped. Physical release benchmarks are still pending under §8.5. | [`m4-m5/ledger.md`](m4-m5/ledger.md), [`README.md`](../../README.md) |
 
 ## M3b image operations
 
@@ -120,7 +117,7 @@ These are the fixed values; the full list is in [`m2c/context.md`](m2c/context.m
   - The marker `run/hot/pending` makes the next apply heal a crash mid-change.
   - `TIKRAY_HOT=off` disables hot changes.
 
-## Carries to later milestones
+## Archived carries from M2c and M3
 
 These come from PR #5 and the ledgers. Each needs doing in the milestone named.
 
@@ -187,7 +184,7 @@ Some countries can't reach Google's Go servers (go.dev, proxy.golang.org).
 - `go.sum` and Go's checksum database, reached through the mirror, still verify every module and toolchain download.
 
 The owner's Windows checkout is `C:\Users\Arman\Desktop\hakir\Projects\tikray`. In WSL that same folder is `/mnt/c/Users/Arman/Desktop/hakir/Projects/tikray`.
-- Clone with Git in WSL. Current M3b work is on `m3b-routeros`.
+- Clone with Git in WSL. The historical M3b branch was `m3b-routeros`.
 - An editor or AI tool running on Windows edits the files in place, but must run every build or test command through WSL, e.g.:
   ```
   wsl -e bash -lc "cd /mnt/c/Users/Arman/Desktop/hakir/Projects/tikray && make test"
@@ -200,7 +197,8 @@ The owner's Windows checkout is `C:\Users\Arman\Desktop\hakir\Projects\tikray`. 
 | What | Command | Needs |
 |---|---|---|
 | Unit tests and vet | `make test` | Go 1.24 |
-| Race | `go test -race ./cmd/... ./internal/...` | Go |
+| Race | `make race` | Go |
+| Embedded UI in Chromium | `make ui && make test-browser` | Node.js 20+, Linux npm dependencies and Playwright Chromium |
 | Compat against real xray releases | `sudo --preserve-env=PATH,HOME,GOPATH,GOMODCACHE,GOCACHE go test -tags compat -count=1 ./test/compat/...` | Network (downloads releases into `~/.cache/tikray-lab/xray`), root for TUN on releases before 26.10. `TIKRAY_COMPAT_VERSIONS` overrides the versions. |
 | Images | `make images` | Docker with the **classic** image store (`{"features":{"containerd-snapshotter":false}}`); RouterOS can't import containerd archives |
 | Lab, end to end on RouterOS CHR | `make lab-deps`, then e.g. `TIKRAY_LAB_CHANNEL=stable go test -tags lab -p 1 -count=1 -v -timeout 240m -run 'TestService' ./test/e2e/` | Linux host or WSL2 Ubuntu, root, QEMU, Docker. No KVM: CHR runs under QEMU's TCG emulation, x86_64 in minutes and arm64 slower. `TIKRAY_LAB_ARCH` picks the architecture. |
@@ -246,7 +244,7 @@ Lab habits that saved time:
 - Kill leftover QEMU processes by PID, never with `pkill -f`.
 - Start dockerd for an image build and stop it afterwards.
 
-CI (`.github/workflows/ci.yml`) runs `make test`, the compat suite on the oldest and the newest two xray releases, and the image builds on every push and PR. The lab doesn't run in CI.
+CI (`.github/workflows/ci.yml`) runs `make test`, the compat suite on the oldest and the newest two xray releases, and the image builds on every push and PR. The separate [CHR workflow](../../.github/workflows/chr.yml) runs x86_64 on pull requests and selected main pushes, and ARM64 on schedule or manual dispatch.
 
 ## Code map
 
@@ -275,6 +273,7 @@ CI (`.github/workflows/ci.yml`) runs `make test`, the compat suite on the oldest
 | `internal/ui`, `web/` | Embedded Svelte 5 + TypeScript Web UI (`go:embed all:dist`) |
 | `internal/atomicfile` | Crash-safe file replacement |
 | `deploy/` | Dockerfiles (runner, and tikray on pinned `busybox:1.37.0-musl`) |
+| `web/test`, `test/hardware` | Embedded UI browser tests and physical measurement client |
 | `test/lab`, `test/e2e`, `test/compat` | RouterOS lab harness, end-to-end suites, xray release compat |
 | `spike/m0` | The M0 data-path spike |
 

@@ -66,7 +66,7 @@ func TestResolveChannel(t *testing.T) {
 }
 
 func TestPinnedCHRVersion(t *testing.T) {
-	for _, version := range []string{"7.25.1", "7.24.6", "7.25", "7.23.8"} {
+	for _, version := range []string{"7.25.3", "7.25.1", "7.24.6", "7.25", "7.23.8"} {
 		got, err := ResolveChannel(t.Context(), "http://127.0.0.1:1", version)
 		if err != nil || got != version {
 			t.Errorf("pinned release %q = %q, %v", version, got, err)

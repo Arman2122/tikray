@@ -4,6 +4,26 @@ All notable changes to **tikray** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-16
+
+### Fixed
+
+- Preserved the revision behind a configuration edit during background polls, overlapping reads and conflicts between tabs.
+- Corrected the first-run container selector and added retry paths for interrupted sign-in, failed configuration reads and stale telemetry. A failed sign-out now stays visible.
+- Reset session-specific UI state on expiry, recovered the event cursor after an interrupted restart and corrected dialog and mobile navigation focus.
+- Marked failed traffic-counter queries unavailable to avoid false spikes.
+
+### Changed
+
+- The fast bootstrap checks server certificates for all downloads, including mirrors. Use the offline installer if the router cannot validate TLS.
+- The controller caches gzip representations of immutable UI assets for compatible browsers.
+
+### Added
+
+- RouterOS 7.25.3 installer packages and CHR release checks for both amd64 and ARM64.
+- Chromium tests against the embedded HTTPS interface in CI and release builds.
+- A [hardware measurement client](docs/wiki/Performance-and-Hardware-Tuning.md) for repeated TCP and UDP trials.
+
 ## [1.0.2] - 2026-11-20
 
 ### Changed

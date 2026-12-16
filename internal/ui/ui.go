@@ -5,12 +5,15 @@ package ui
 
 import (
 	"bytes"
+	"compress/gzip"
 	"embed"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 //go:embed all:dist
@@ -33,6 +36,31 @@ func Handler() http.Handler {
 		panic("ui: embedded index.html missing: " + err.Error())
 	}
 
+	// Only immutable assets are compressed. Cache each representation once
+	// so serving subsequent clients doesn't compete with forwarding traffic.
+	assets, err := fs.ReadDir(sub, "assets")
+	if err != nil {
+		panic("ui: embedded assets missing: " + err.Error())
+	}
+	compressed := make(map[string]func() []byte)
+	for _, asset := range assets {
+		if asset.IsDir() {
+			continue
+		}
+		name := "assets/" + asset.Name()
+		compressed[name] = sync.OnceValue(func() []byte {
+			data, err := fs.ReadFile(sub, name)
+			if err != nil {
+				panic("ui: embedded asset missing: " + err.Error())
+			}
+			var buf bytes.Buffer
+			zw := gzip.NewWriter(&buf)
+			_, _ = zw.Write(data)
+			_ = zw.Close()
+			return buf.Bytes()
+		})
+	}
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setUIHeaders(w.Header())
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -44,7 +72,20 @@ func Handler() http.Handler {
 		cleaned := path.Clean("/" + r.URL.Path)
 		name := strings.TrimPrefix(cleaned, "/")
 		if name != "" && name != "index.html" {
-			if data, err := fs.ReadFile(sub, name); err == nil {
+			var data []byte
+			var err error
+			if zipped := compressed[name]; zipped != nil {
+				w.Header().Add("Vary", "Accept-Encoding")
+				if acceptsGzip(r.Header.Values("Accept-Encoding")) {
+					w.Header().Set("Content-Encoding", "gzip")
+					data = zipped()
+				}
+			}
+			if data == nil {
+				data, err = fs.ReadFile(sub, name)
+			}
+			if err == nil {
+				w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 				if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
 					w.Header().Set("Content-Type", ct)
 				}
@@ -81,4 +122,27 @@ func setUIHeaders(h http.Header) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Content-Security-Policy", ContentSecurityPolicy)
+}
+
+// An explicit gzip preference takes precedence over a wildcard, including q=0.
+func acceptsGzip(values []string) bool {
+	wildcard := false
+	for _, line := range values {
+		for _, offer := range strings.Split(line, ",") {
+			coding, param, weighted := strings.Cut(offer, ";")
+			ok := true
+			if weighted {
+				key, value, _ := strings.Cut(param, "=")
+				q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+				ok = strings.EqualFold(strings.TrimSpace(key), "q") && err == nil && q > 0 && q <= 1
+			}
+			switch strings.ToLower(strings.TrimSpace(coding)) {
+			case "gzip":
+				return ok
+			case "*":
+				wildcard = ok
+			}
+		}
+	}
+	return wildcard
 }

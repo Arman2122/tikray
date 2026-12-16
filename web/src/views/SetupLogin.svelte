@@ -86,7 +86,7 @@
         <div class="hint" style="margin-bottom: 8px">
           Run this command inside the <code>tikray</code> container on your MikroTik router:
         </div>
-        <div class="code-block">/container/shell [find comment="tikray:ctl"] cmd="tikray setup-code"</div>
+        <div class="code-block">/container/shell [find comment="tikray:tikray"] cmd="tikray setup-code"</div>
       </div>
     {/if}
 

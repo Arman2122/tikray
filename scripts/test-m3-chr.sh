@@ -61,7 +61,7 @@ if [[ $# -lt 2 || $# -gt 3 || $EUID != 0 ]]; then
     exit 2
 fi
 export TIKRAY_LAB_CHANNEL=$1 TIKRAY_LAB_ARCH=$2
-case "$1-$2" in 7.25.1-x86_64|7.24.6-x86_64|7.25.1-arm64|7.25-x86_64|7.23.8-x86_64|7.25-arm64) ;; *) echo "Unsupported lab target" >&2; exit 2 ;; esac
+case "$1-$2" in 7.25.3-x86_64|7.25.3-arm64|7.25.1-x86_64|7.24.6-x86_64|7.25.1-arm64|7.25-x86_64|7.23.8-x86_64|7.25-arm64) ;; *) echo "Unsupported lab target" >&2; exit 2 ;; esac
 pattern=${3:-'^(TestM3Install|TestM3Routing|TestM3Uninstall)$'}
 project=$(cd "$(dirname "$0")/.." && pwd)
 cd "$project"

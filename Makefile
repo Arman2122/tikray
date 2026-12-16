@@ -1,4 +1,4 @@
-.PHONY: test race ui build installer lab-deps lab images
+.PHONY: test race ui test-browser build installer lab-deps lab images
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
@@ -12,6 +12,12 @@ race:
 # Requires Node.js 20+ and npm.
 ui:
 	cd web && npm run check && npm run build
+
+# Run the embedded bundle against an isolated HTTPS controller on loopback.
+test-browser:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -f "$$tmp/tikray"; rmdir "$$tmp"' EXIT; \
+	go build -o "$$tmp/tikray" ./cmd/tikray; \
+	TIKRAY_TEST_BINARY="$$tmp/tikray" node --test web/test/*.test.mjs
 
 # Build static Linux binaries for the host architecture into out/.
 build:

@@ -36,6 +36,7 @@ go vet -tags lab ./test/... ./internal/... ./spike/...
 
 # 4. If you edited web/, type-check and rebuild the embedded bundle
 make ui
+make test-browser
 ```
 
 ## Coding Standards
@@ -50,6 +51,18 @@ make ui
   - Setup code, session IDs, CSRF tokens/keys, backup passphrases, RouterOS credentials
 
 ## Web UI Contributions (`web/`)
+
+Install dependencies inside Linux or WSL2 Ubuntu. Keep Linux and Windows `node_modules` separate because Vite uses platform-specific binaries. Run from the repository root.
+
+```sh
+(cd web && npm ci && npx --no-install playwright install --with-deps chromium --only-shell)
+make ui
+make test-browser
+```
+
+The browser tests use the built assets under `internal/ui/dist`. Each scenario boots a temporary `tikray serve` on an ephemeral loopback port with an empty data directory. They require no router or external proxy. The controller's upstream release lookup is stubbed. Failures report source locations only. Keep debug logging, screenshots and browser traces off because the tests exercise real setup and sign-in forms.
+
+See [hardware validation](docs/wiki/Performance-and-Hardware-Tuning.md) for pre-release measurements.
 
 - Built with Svelte 5 (runes), Vite, and TypeScript (`strict: true`).
 - Keep **zero external fonts, CDNs, or third-party runtime beacons** — the UI must work 100% offline behind censored or air-gapped networks.

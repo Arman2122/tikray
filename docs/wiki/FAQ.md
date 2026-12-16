@@ -1,7 +1,7 @@
 # Frequently Asked Questions (FAQ)
 
 ### Why does tikray use two containers instead of one?
-1. **Zero-downtime control updates:** Upgrading `tikray` (Web UI, API, reconciler) runs blue/green via the RouterOS watchdog while `tikray-runner` continues forwarding active LAN packets uninterrupted.
+1. **Independent updates.** The watchdog can replace the controller while the runner keeps forwarding traffic. The UI and API may disconnect during the switch.
 2. **Minimal data-plane attack surface:** `tikray-runner` is a `FROM scratch` image with no shell, no package manager, no RouterOS API credentials, and no public listening sockets.
 3. **Independent lifecycles:** `xray-core` and Geo bundles live on `/data` and swap inside `tikray-runner` without rebuilding container images.
 
@@ -13,7 +13,7 @@
 ---
 
 ### Does domestic traffic still use MikroTik FastTrack?
-**Yes.** In `smart` mode, `tikray` synchronizes the domestic IPv4 address-list directly into RouterOS. Domestic and local LAN flows never cross the container bridge or touch `xray-core`, preserving native RouterOS forwarding speed and keeping router CPU usage low.
+In `smart` mode, RouterOS can route domestic IPv4 address-list matches directly. FastTrack eligibility depends on your rules and the path selected for each flow.
 
 ---
 

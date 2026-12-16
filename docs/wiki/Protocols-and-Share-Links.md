@@ -75,7 +75,7 @@ tikray server add "vless://..." --name "Frankfurt-01"
 # Raw xray-core outbound JSON file
 tikray server add --json ./custom-outbound.json --name "Custom-Finalmask"
 
-# Enable / disable / remove (triggers zero-downtime hot reload)
+# Enable / disable / remove (eligible changes can reload live)
 tikray server list
 tikray server disable <id>
 tikray server enable <id>

@@ -12,12 +12,12 @@
 [![RouterOS CHR](https://github.com/Arman2122/tikray/actions/workflows/chr.yml/badge.svg)](https://github.com/Arman2122/tikray/actions/workflows/chr.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-2563eb.svg)](LICENSE)
 [![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go&logoColor=white)](go.mod)
-[![RouterOS 7.23–7.26+](https://img.shields.io/badge/RouterOS-7.25.1%20%7C%207.24.6%20%7C%207.26%2B-0ea5e9)](docs/wiki/Installation-Guide.md)
+[![RouterOS 7.23–7.26+](https://img.shields.io/badge/RouterOS-7.25.3%20%7C%207.24.6%20%7C%207.26%2B-0ea5e9)](docs/wiki/Installation-Guide.md)
 [![xray-core 26.x](https://img.shields.io/badge/xray--core-26.1.18%20–%2026.11.9-6366f1)](docs/wiki/Protocols-and-Share-Links.md)
-[![Embedded UI](https://img.shields.io/badge/Web%20UI-86%20KB%20gz%20·%20Offline-10b981)](docs/wiki/Web-UI-and-CLI-Guide.md)
+[![Embedded UI](https://img.shields.io/badge/Web%20UI-Embedded%20·%20Offline-10b981)](docs/wiki/Web-UI-and-CLI-Guide.md)
 
 <p align="center">
-  <strong>Turn any container-capable MikroTik RouterOS v7 router into a hardened, self-healing <a href="https://github.com/XTLS/Xray-core">xray-core</a> gateway — zero external hardware required.</strong>
+  <strong>Route selected devices through your existing <a href="https://github.com/XTLS/Xray-core">xray-core</a> servers directly on MikroTik RouterOS v7.</strong>
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
   <a href="#supported-routeros--hardware">Hardware</a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick Start</a> &nbsp;·&nbsp;
   <a href="docs/wiki/Home.md">Wiki</a> &nbsp;·&nbsp;
-  <a href="docs/releases/v1.0.2.md">Release Notes</a>
+  <a href="docs/releases/v1.0.3.md">Release Notes</a>
 </p>
 
 </div>
@@ -38,28 +38,20 @@
 
 ## Why tikray?
 
-Running `xray-core` directly on a MikroTik router usually means fragile shell scripts, broken firewall rules after a RouterOS upgrade, leaked IPv6/DNS traffic, or bricked LAN internet after a bad config edit. **tikray** solves all of it as an integrated, defense-in-depth control and data plane built specifically for RouterOS v7.
+Choose which devices use the proxy, which go direct, and what happens if the proxy goes offline. tikray runs on ARM64 MikroTik routers and x86_64 CHR. You supply an existing server or subscription. tikray is a client and does not issue proxy accounts.
 
-| Capability | DIY Xray Container | Separate Linux Box / Pi | **tikray** |
-|---|:---:|:---:|:---:|
-| Zero extra hardware (native RouterOS containers) | ✅ | ❌ | ✅ |
-| Domestic & LAN traffic offloaded at RouterOS FastTrack speed | Manual | Partial | **Automatic** |
-| Per-**Wi-Fi SSID**, **LAN port**, **VLAN**, &amp; **device** policies + **Kill Switch** | ❌ | Manual | **Built-in + RouterOS Discovery** |
-| Multi-WAN **Internet-in uplink pinning** for Xray tunnels with failover | ❌ | Manual | **Automatic (`tikray-wan` FIB)** |
-| **v2rayN-style Visual Config + JSON Editor** &amp; warm HTTP 204 ping | ❌ | Separate app | **Built-in (auto-ping on connect)** |
-| Automatic **trial & rollback** on bad config or `xray-core` upgrade | ❌ | ❌ | **Deadline-backed** |
-| Zero-downtime **hot outbound reload** (no dropped connections) | ❌ | Manual | **Automatic (`xray api`)** |
-| Native RouterOS **watchdog** & one-command **`tikray-emergency-off`** | ❌ | ❌ | **Built-in (works offline)** |
-| Offline-first responsive Web UI (86 KB gz, zero CDNs) + CLI + HTTPS API | ❌ | Heavy | **Embedded in binary** |
-| Air-gapped / censored-network **offline inbox** & proxy fallback | ❌ | Manual | **First-class** |
-| Passphrase-encrypted portable backup (**Argon2id + AES-256-GCM**) | ❌ | Manual | **Built-in** |
-| Cryptographic verification (`cosign`, SHA-512 chunks, ECDSA P-256) | ❌ | Manual | **Enforced end-to-end** |
+- **Start small.** Leave the LAN on direct routing and try one device. Add policies for a routed SSID, port, VLAN or subnet when ready.
+- **Plan for outages.** Choose direct fallback or a kill switch per policy. The native emergency-off script works even when both containers are stopped.
+- **Recover from a bad update.** The runner tries a candidate configuration with a deadline. An uncommitted trial rolls back. Server-only changes can reload live.
+- **Operate offline.** The web interface runs from the router. Stage verified updates through the offline inbox and export an encrypted backup.
+
+[Check requirements](#supported-routeros--hardware) · [Install tikray](#quick-start) · [Recover connectivity](docs/wiki/Troubleshooting-and-Emergency-Recovery.md) · [Review test evidence](#verification)
 
 ---
 
 ## Embedded Web UI
 
-Compiled directly into the `tikray` Go binary via `go:embed` (**86 KB total gzipped** across HTML + CSS + JS), the Obsidian-styled Svelte 5 SPA ships with **zero external fonts, CDNs, or telemetry** so it opens instantaneously on desktop, tablet, and mobile devices even on air-gapped or heavily filtered networks — in both dark and light themes.
+The Svelte interface is embedded in the Go binary. It serves compressed assets to compatible browsers and needs no external fonts, CDNs or analytics.
 
 <div align="center">
   <picture>
@@ -121,7 +113,7 @@ Compiled directly into the `tikray` Go binary via `go:embed` (**86 KB total gzip
 
 Real MikroTik deployments rarely treat every port and SSID the same. **tikray** models your router's actual Layer-3 topology natively in RouterOS v7:
 
-- **Dedicated VPN Wi-Fi SSIDs & LAN Ports** — Assign `Direct`, `Smart Split`, or `Full Tunnel` (with optional **Kill Switch** and matching IPv6 leak guard) to any routed Wi-Fi interface (e.g. `wifi-vpn` broadcasting `Home-VPN`), dedicated Ethernet port (`ether4` for Apple TV / PS5), VLAN (`vlan20`), or bridge — while keeping L2 switch-chip hardware offload and FastTrack completely intact on your main LAN.
+- **Dedicated VPN Wi-Fi SSIDs & LAN Ports** — Assign `Direct`, `Smart Split`, or `Full Tunnel` (with optional **Kill Switch** and matching IPv6 leak guard) to any routed Wi-Fi interface (e.g. `wifi-vpn` broadcasting `Home-VPN`), dedicated Ethernet port (`ether4` for Apple TV / PS5), VLAN (`vlan20`), or bridge. FastTrack eligibility depends on your RouterOS configuration.
 - **Built-In RouterOS v7 Setup Recipes** — For bridged ports or main Wi-Fi radios, the Web UI generates copy-paste RouterOS v7 CLI commands (supporting both modern `/interface/wifi` WiFiWave2 and legacy `/interface/wireless`) to spin up a dedicated VPN SSID or detach a LAN port onto its own subnet and DHCP server, then stages its policy in one click.
 - **Internet-In (WAN Uplink) Pinning** — On single- or multi-WAN routers (`ether1`, `pppoe-out1`, `lte1`, fiber + 5G backup), **tikray** discovers all active and standby default routes and lets you either follow the active WAN automatically (**Auto**, zero extra rules) or pin Xray's outbound tunnels to a specific WAN interface via a dedicated `tikray-wan` FIB table (`check-gateway=ping` + automatic distance-2 failover).
 - **Precedence Order** — `Per-Device / CIDR Override` → `Interface Policy (Wi-Fi / Port / VLAN)` → `Default LAN Policy`.
@@ -130,15 +122,15 @@ Real MikroTik deployments rarely treat every port and SSID the same. **tikray** 
 
 ## Architecture
 
-Two hardened Linux containers share one `/data` volume across an isolated, reply-only ARP private `/29` bridge (`172.31.255.0/29` by default):
+Two Linux containers share one `/data` volume across an isolated, reply-only ARP private `/29` bridge (`172.31.255.0/29` by default):
 
 ```mermaid
 flowchart LR
     LAN["LAN · Wi-Fi SSIDs · Ports · VLANs<br/>Per-Interface &amp; Per-Device Policy + Kill Switch"]
     ROS["MikroTik RouterOS v7<br/>Policy Routing · Mangle · SRCNAT<br/>Multi-WAN tikray-wan · IPv6 Guard · Watchdog"]
     WAN["ISP / Multi-WAN Uplinks<br/>Domestic &amp; Direct FastTrack"]
-    CTL["tikray (Control Plane · 48 MiB)<br/>Embedded Web UI · HTTPS API · CLI<br/>Reconciler · Health · Subscriptions"]
-    RUN["tikray-runner (Data Plane · 24 MiB)<br/>FROM scratch · PID 1 · xray-core TUN<br/>Trial/Rollback · Hot Reload · gRPC Stats"]
+    CTL["tikray (Control plane)<br/>Embedded Web UI · HTTPS API · CLI<br/>Reconciler · Health · Subscriptions"]
+    RUN["tikray-runner (Data plane)<br/>FROM scratch · PID 1 · xray-core TUN<br/>Trial/Rollback · Hot Reload · gRPC Stats"]
     UP["Upstream Proxy Servers<br/>VLESS · REALITY · XHTTP · ECH · SS-2022"]
 
     LAN --> ROS
@@ -151,19 +143,19 @@ flowchart LR
 
 ### Router-Friendly Memory Budget
 
-| Component | Base Image | Memory Guard | Role |
+| Component | Base Image | Go runtime target | Role |
 |---|---|---|---|
 | **`tikray`** | `busybox:1.37.0-musl` + static Go | `GOMEMLIMIT=48MiB` | Web UI, HTTPS API, CLI, RouterOS reconciler, interface discovery, subscriptions, health monitor |
 | **`tikray-runner`** | **`FROM scratch`** + static Go | `GOMEMLIMIT=24MiB` | PID 1 supervisor, netlink TUN/routing, deadline-backed trials (no shell) |
 | **`xray-core`** | Downloaded & verified onto `/data` | `XRAY_GOMEMLIMIT=128MiB` | High-throughput proxy data plane (`CAP_NET_ADMIN` + `/dev/net/tun`) |
 
-> Because `tikray` and `tikray-runner` are separate containers, upgrading `tikray` runs **blue/green with zero traffic interruption**, while `tikray-runner` carries zero RouterOS credentials and zero public listening ports.
+These are soft runtime targets. Allow additional memory for RouterOS, the containers and peak update activity. Replacing the controller leaves the runner in place. A runner or core restart can interrupt traffic.
 
 ---
 
 ## Protocols & `xray-core` 26.x
 
-Tested from **`xray-core v26.1.18`** through **`v26.11.9`**, with automatic version-gated rendering and strict security policy checks (`internal/xraypolicy`):
+The compatibility suite checks rendered configurations against selected releases in the **v26.1.18 to v26.11.9** range. The renderer gates features by version.
 
 | Protocol / Capability | Share-Link Support | Details |
 |---|---|---|
@@ -179,47 +171,43 @@ Tested from **`xray-core v26.1.18`** through **`v26.11.9`**, with automatic vers
 
 ## Supported RouterOS & Hardware
 
-### MikroTik RouterOS v7 Matrix
+Use an **ARM64** device or **x86_64 CHR** with a matching enabled `container` package and container device mode. Check the architecture in `/system/resource/print` before selecting an archive.
 
-| Release Channel | Versions | Status |
-|---|---|---|
-| **Stable** | **`7.25.1`** (and `7.25.x` point patches) | Lab-verified primary target (bare version format, DAI, VETH IP preserve, `/tool/fetch` & address-list fixes) |
-| **Long-Term** | **`7.24.6`** (and `7.24.x` point patches) | Lab-verified |
-| **Legacy Long-Term** | **`7.23.8`** (and `7.23.x` point patches) | Lab-verified |
-| **Future Stable v7** | **`7.26+`** (canonical stable/long-term releases) | Forward-compatible (marked with a non-blocking `untested` badge in `/v1/status` & UI until verified in CHR CI) |
+| RouterOS release | Installation path |
+|---|---|
+| 7.25 or 7.25.x | Fast installer using the 7.25.3 package |
+| 7.24.6 and later 7.24 patches | Fast installer using the 7.24.6 package |
+| 7.23.8 and later 7.23 patches | Fast installer using the 7.23.8 package |
+| 7.26 and later stable or long-term v7 branches | Package manually for your release. The UI flags these branches as untested. |
 
-> Pre-releases (`beta`, `rc`, `testing`, `development`), `.0` patches, RouterOS v6, and pre-`7.23.8` builds are strictly refused by the version adapter and installer guard.
+Pre-release builds and explicit `.0` patches are rejected. The installer checks for **128 MiB free RAM** and **150 MiB plus three times the combined image size** free on the chosen ext4 disk. These are installation checks. Capacity under load depends on the device, transport and traffic mix.
 
-### Hardware Tiers
+### Verification
 
-| Tier | Recommended Models | Notes |
-|---|---|---|
-| **Home / Entry (256–512 MB RAM)** | **hAP ax²**, **hAP ax³**, **hAP ax lite** (USB/storage), **L009**, **Chateau 5G / LTE ax** | ARM64 + ext4 USB/internal storage; fits smoothly within default `GOMEMLIMIT` budgets |
-| **Prosumer / Power User (1 GB RAM)** | **RB5009UG+S+IN**, **RB5009UPr+S+IN**, **CRS3xx / CRS5xx** (ARM64) | High throughput with FastTrack domestic offload + USB 3.0 / NVMe storage |
-| **Enterprise & Virtual** | **CCR2004**, **CCR2116**, **CCR2216**, **x86_64 & ARM64 CHR** | Multi-gigabit routing capacity; `amd64` and `arm64` images built identically |
+- [Saved RouterOS CHR runs](test/e2e/results/) cover installation, routing, outages, rollback and removal on virtual routers. Each of the three recorded outage suites passed six cases.
+- [CHR CI](.github/workflows/chr.yml) targets 7.25.3 and 7.24.6 on x86_64, plus scheduled or manually triggered 7.25.3 on ARM64. Check the [workflow history](https://github.com/Arman2122/tikray/actions/workflows/chr.yml) for the revision you intend to deploy.
+- **Physical benchmarks are pending** for hAP ax³ and RB5009. The [measurement procedure](docs/wiki/Performance-and-Hardware-Tuning.md) covers TCP, UDP, parallel streams, CPU and memory.
 
 ---
 
 ## Quick Start
 
-> **Prerequisites on MikroTik RouterOS v7 (`7.23.8+`, `7.24.6+`, or `7.25.x`):** install the matching MikroTik `container` extra package, enable container `device-mode` (`/system/device-mode/update container=yes`), enable router DNS (`/ip/dns/set allow-remote-requests=yes`), and have an ext4-formatted disk mounted (`disk1` by default — check `/disk/print`). See the full [**Installation Guide**](docs/wiki/Installation-Guide.md) for step-by-step preparation.
+Follow the [installation checklist](docs/wiki/Installation-Guide.md) first. Confirm the disk mount, available resources, LAN and WAN interface lists, LAN DNS and a free private /29 subnet. Have local management access and a current router backup before changing traffic policies.
 
 ### 1. Fast Install Directly on MikroTik (No Go or PC Required)
 
-Open **WinBox → New Terminal** (or SSH to your router) and paste these two commands:
+Check the router clock and trusted CA certificates, then run these commands in WinBox Terminal or SSH. Stop if the download fails. Use [offline installation](docs/wiki/Offline-and-Censored-Networks.md) when certificate validation or GitHub access is unavailable. The middle line also enables verification on older bootstrap releases.
 
 ```routeros
-/tool/fetch url="https://github.com/Arman2122/tikray/releases/latest/download/bootstrap.rsc" dst-path="tikray-bootstrap.rsc"
+/tool/fetch check-certificate=yes url="https://github.com/Arman2122/tikray/releases/latest/download/bootstrap.rsc" dst-path="tikray-bootstrap.rsc"
+:global tikrayCheckCert true
 /import file-name="tikray-bootstrap.rsc"
 ```
 
-**What this does automatically:**
-- Detects your router architecture (`arm64` or `x86_64` CHR) and RouterOS v7 release line (`7.25.x`, `7.24.6+`, or `7.23.8+`), checking prerequisites before downloading anything.
-- Downloads the matching signed `tikray-<arch>.tar`, `tikray-runner-<arch>.tar`, and pre-packaged `install-<line>-<arch>.rsc` directly onto your ext4 disk (`disk1`), avoiding internal flash wear.
-- Runs the verified installer, which checks every **16 KiB SHA-512 chunk** and Cosign public key before creating the isolated private bridge, firewall rules, API-SSL cert pin, containers, watchdog, and bringing up the Web UI.
+The bootstrap selects the RouterOS line and architecture, checks prerequisites and stages both archives and the installer on the ext4 disk. The packager verifies image signatures. The router checks every 16 KiB archive chunk against SHA-512 digests embedded in the installer before provisioning the bridge, containers and watchdog. Obtain the installer from a trusted source.
 
 <details>
-<summary><strong>Customize Disk, Subnet, LAN/WAN Lists, Mirror URL, or Enforce TLS CA Check</strong></summary>
+<summary><strong>Customize Disk, Subnet, LAN/WAN Lists, or Mirror URL</strong></summary>
 
 Set any optional global variable in the **same terminal session** before running `/import file-name="tikray-bootstrap.rsc"`:
 
@@ -228,7 +216,7 @@ Set any optional global variable in the **same terminal session** before running
 :global tikraySubnet "172.31.254.0/29"     # default: "172.31.255.0/29"
 :global tikrayLanList "LAN"                # default: "LAN"
 :global tikrayWanList "WAN"                # default: "WAN"
-:global tikrayCheckCert true               # enforce RouterOS CA verification (if Mozilla CAs are imported)
+:global tikrayCheckCert true
 # :global tikrayBaseURL "https://mirror.example/tikray"  # optional HTTPS mirror
 /import file-name="tikray-bootstrap.rsc"
 ```
@@ -238,7 +226,7 @@ Set any optional global variable in the **same terminal session** before running
 <details>
 <summary><strong>Air-Gapped / Censored-Network Offline Install (Still No Go Required)</strong></summary>
 
-Download `install-<line>-<arch>.rsc`, `tikray-<arch>.tar`, and `tikray-runner-<arch>.tar` from [**GitHub Releases**](https://github.com/Arman2122/tikray/releases/latest) (verify with `SHA256SUMS` + `publisher.pub`), upload the `.tar` files to `disk1/tikray/images/` and `install-*.rsc` to `disk1/tikray-install.rsc` via WinBox/WebFig (plus the upstream `xray-core` zip and signed `index.json` into `disk1/tikray/data/inbox/`), then run:
+Download `install-<line>-<arch>.rsc`, `tikray-<arch>.tar`, and `tikray-runner-<arch>.tar` from [**GitHub Releases**](https://github.com/Arman2122/tikray/releases/latest) (verify with `SHA256SUMS` + `publisher.pub`), upload the `.tar` files to `disk1/tikray/images/` and `install-*.rsc` to `disk1/tikray-install.rsc` via WinBox/WebFig (stage the xray archive, signed index and separately trusted index key as described in the offline guide), then run:
 
 ```routeros
 :global tikrayCore "26.11.9"; :global tikrayOffline true; /import file-name="disk1/tikray-install.rsc"
@@ -255,7 +243,7 @@ If you want to package an installer from source with your own Cosign key, target
 
 ```sh
 go run ./cmd/tikray-installer \
-  -version 7.25.1 \
+  -version 7.25.3 \
   -arch arm64 \
   -images ./release-images \
   -key ./publisher.pub \
@@ -274,49 +262,38 @@ At completion, the installer prints the LAN HTTPS URL (for example `https://172.
 /container/shell [find comment="tikray:tikray"] cmd="tikray setup-code"
 ```
 
-Open the printed HTTPS URL in your browser, compare the certificate SHA-256 fingerprint, enter the setup code, and create your admin account.
+Compare the certificate SHA-256 fingerprint at the printed HTTPS URL with the value from the installer before entering the setup code. Create your admin account in a private browser session.
+
+**Verify one client first.** In Servers & Subs, add an existing server and test its latency. In Network & Devices, keep the default LAN policy direct and assign one test client to Full Tunnel. Check the client's observed exit and the Dashboard counters. Confirm a second device still goes direct. Review [fallback and kill switch behavior](docs/wiki/Traffic-Steering-and-Policies.md) before extending the policy.
 
 ### 3. Emergency Off & Clean Removal
 
-<details>
-<summary><strong>Emergency Off (Works Even With Both Containers Stopped) &amp; Fast Keep/Purge Uninstall</strong></summary>
+To suspend steering and kill switches during an outage, run the following in the router terminal. Affected clients can then use direct routing.
 
 ```routeros
-# Immediately suspend all steering & kill switches while keeping your owner firewall intact:
 /system/script/run tikray-emergency-off
-
-# Download the official uninstaller directly on MikroTik:
-/tool/fetch url="https://github.com/Arman2122/tikray/releases/latest/download/uninstall.rsc" dst-path="tikray-uninstall.rsc"
-
-# Clean uninstall — keeps /data (servers, admin, TLS identity, core slots) by default:
-:global tikrayUninstallData "keep"; /import file-name="tikray-uninstall.rsc"
-
-# Full removal including /data:
-:global tikrayUninstallData "purge"; /import file-name="tikray-uninstall.rsc"
 ```
 
-</details>
+[Recovery and removal instructions](routeros/README.md) cover re-arming, uninstalling while keeping your data, and permanent removal. Make an encrypted backup first if you intend to uninstall.
 
 ---
 
 ## CLI & HTTPS API Cheat Sheet
 
-Every operation works through the **Embedded Web UI**, the **`tikray` CLI** (local container or remote via `TIKRAY_API` + `TIKRAY_API_TOKEN` + `TIKRAY_API_FINGERPRINT`), and the **HTTPS REST API v1** ([`docs/api.md`](docs/api.md)):
+Run these commands in the control container. Use the web UI for share links and subscription URLs to keep them out of shell history. See the [API reference](docs/api.md) for automation.
 
 ```sh
 tikray status                                              # Control, runner, xray & RouterOS status
 tikray stats                                               # Live xray uptime, heap memory & per-tag traffic
-tikray server add "vless://..."                            # Add server from share link (or --json FILE)
-tikray sub add "https://provider.example/sub" --name main  # Add scheduled subscription feed
 tikray device set 192.168.88.25 smart --kill-switch        # Assign per-device or CIDR policy
 tikray device make-static 192.168.88.25                    # Convert bound RouterOS DHCP lease to static
 tikray policy default smart                                # Set LAN default policy (direct|smart|full)
 tikray core update latest                                  # Verify, trial & commit latest xray-core
 tikray geo update latest                                   # Update geoip/geosite (default: iran / IR-Geo-DB) + domestic CIDRs
-tikray image update tikray v1.0.2                          # Blue/green container upgrade via watchdog
+tikray image update tikray v1.0.3                          # Blue/green container upgrade via watchdog
 tikray backup export --out backup.json                     # Encrypt full state (Argon2id + AES-256-GCM)
 tikray backup restore --in backup.json                     # Atomic restore (preserves managed bridge subnet)
-tikray events                                              # Stream redacted control-plane events
+tikray events                                              # Print recent control-plane events
 ```
 
 Key HTTPS REST API v1 endpoints also include `GET /v1/routeros/interfaces`, `PUT /v1/interfaces/{name}`, `DELETE /v1/interfaces/{name}`, `PUT /v1/network/wan`, `GET /v1/servers/{id}/config`, `POST /v1/servers/{id}/ping`, and `GET /v1/core/releases` — see [`docs/api.md`](docs/api.md).
@@ -350,7 +327,7 @@ Read the full threat model in [`SECURITY.md`](SECURITY.md) and [`docs/architectu
 | [**Troubleshooting & Emergency Recovery**](docs/wiki/Troubleshooting-and-Emergency-Recovery.md) | `tikray-emergency-off`, password reset, bridge/NAT repair, `keep`/`purge` uninstall |
 | [**FAQ**](docs/wiki/FAQ.md) | Quick answers to the most common architectural & operational questions |
 | [**Architecture Deep Dive**](docs/architecture.md) · [**REST API v1**](docs/api.md) | Technical internals, reconciliation lifecycle & full JSON endpoint specification |
-| [**v1.0.2 Release Notes**](docs/releases/v1.0.2.md) · [**Changelog**](CHANGELOG.md) | Release highlights, artifact verification commands & version history |
+| [**v1.0.3 Release Notes**](docs/releases/v1.0.3.md) · [**Changelog**](CHANGELOG.md) | Release highlights, artifact verification commands & version history |
 
 ---
 
@@ -362,7 +339,9 @@ Read the full threat model in [`SECURITY.md`](SECURITY.md) and [`docs/architectu
 scripts/dev-setup.sh                  # Install Go toolchain & verify baseline on Ubuntu / WSL2
 make test                             # Run go vet and full unit test suite
 make race                             # Run Go race detector across cmd/ and internal/
+(cd web && npm ci && npx playwright install --with-deps chromium --only-shell)
 make ui                               # Type-check (0 errors/warnings) and rebuild embedded Svelte 5 UI
+make test-browser                     # Exercise the embedded UI against a temporary controller
 make images                           # Build RouterOS-compatible classic-store Docker image tarballs
 make build VERSION=v1.0.0             # Compile stripped static Linux binaries into ./out/
 ```

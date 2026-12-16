@@ -2,10 +2,11 @@
 
 ### Fast Install Directly on MikroTik (No Go Required)
 
-Each GitHub Release publishes signed container archives, `publisher.pub`, pre-packaged installers (`install-7.25.1-{arm64,amd64}.rsc`, `install-7.24.6-{arm64,amd64}.rsc`, `install-7.23.8-{arm64,amd64}.rsc`), `uninstall.rsc`, and an auto-detecting `bootstrap.rsc`. Paste into WinBox Terminal or RouterOS SSH:
+Each GitHub Release publishes signed container archives, `publisher.pub`, pre-packaged installers (`install-7.25.3-{arm64,amd64}.rsc`, `install-7.24.6-{arm64,amd64}.rsc`, `install-7.23.8-{arm64,amd64}.rsc`), `uninstall.rsc`, and an auto-detecting `bootstrap.rsc`. Verify the router clock and CA trust first. In WinBox Terminal or RouterOS SSH, run each line only after the previous one succeeds. The middle line enables certificate verification on earlier releases. If verification fails, stage the files manually.
 
 ```routeros
-/tool/fetch url="https://github.com/Arman2122/tikray/releases/latest/download/bootstrap.rsc" dst-path="tikray-bootstrap.rsc"
+/tool/fetch check-certificate=yes url="https://github.com/Arman2122/tikray/releases/latest/download/bootstrap.rsc" dst-path="tikray-bootstrap.rsc"
+:global tikrayCheckCert true
 /import file-name="tikray-bootstrap.rsc"
 ```
 
@@ -18,11 +19,11 @@ The [M3 ledger](../docs/handoff/m3/ledger.md) records installer validation again
 Build an installer for the router's installed version and CPU from an authenticated image pair. The packager uses `cosign verify-blob` with an independently obtained publisher public key. Supply the Docker-save images and detached signatures in one directory, for example `tikray-arm64.tar`, `tikray-arm64.tar.sig`, `tikray-runner-arm64.tar` and `tikray-runner-arm64.tar.sig`.
 
 ```sh
-go run ./cmd/tikray-installer -version 7.25.1 -arch arm64 \
+go run ./cmd/tikray-installer -version 7.25.3 -arch arm64 \
   -images ./release-images -key ./publisher.pub -out ./install.rsc
 ```
 
-Use `-arch amd64` for x86_64 CHR. Supported release lines are `7.25.1` (stable, `7.25.x` patches), `7.24.6` (long-term, `7.24.x` patches), and `7.23.8` (legacy long-term, `7.23.x` patches). The generated script contains the expected archive lengths and the SHA-512 digest of each ordered 16 KiB chunk. Obtain the generated installer through a trusted channel. A party that can change the installer could also change its digests. The repository's `routeros/install.rsc` is the packaging source.
+Use `-arch amd64` for x86_64 CHR. Supported release lines are `7.25.3` (stable, `7.25.x` patches), `7.24.6` (long-term, `7.24.x` patches), and `7.23.8` (legacy long-term, `7.23.x` patches). The generated script contains the expected archive lengths and the SHA-512 digest of each ordered 16 KiB chunk. Obtain the generated installer through a trusted channel. A party that can change the installer could also change its digests. The repository's `routeros/install.rsc` is the packaging source.
 
 For a one-paste deployment, package with `-release-base https://<your-release-host>/<release-directory>`, publish that installer and both archives, substitute the real installer URL below, and paste into the owner's router terminal. Configure RouterOS HTTPS trust for that host first. Use a new local download filename on the first import.
 
