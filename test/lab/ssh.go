@@ -120,6 +120,15 @@ var (
 	ErrPrivateCommand = errors.New("lab: private RouterOS command failed")
 )
 
+// PrivateChannel reserves a connection for repeated private commands. It
+// shares only the guest connection settings, so asynchronous container
+// output on other connections cannot get mixed into these requests.
+// session can reconnect before dispatch but never resends a command.
+func (c *CHR) PrivateChannel() (run func(context.Context, string) (string, error), closeChannel func()) {
+	dedicated := &CHR{ssh: c.ssh}
+	return dedicated.RunPrivate, dedicated.dropClient
+}
+
 // RunPrivateFresh gives an owner import its own SSH connection. The regular
 // session may still have asynchronous console output from a container shell.
 // Reserve this for operations crossing that boundary to keep logins infrequent.

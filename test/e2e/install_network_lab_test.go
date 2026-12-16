@@ -267,6 +267,10 @@ func (f *installLab) watchdogTicker(ctx context.Context, t *testing.T) func() {
 			t.Error("could not retire fixture tick receipt")
 		}
 	})
+	// Keep tick submissions separate from container-shell output without
+	// opening a new connection on every backoff sample.
+	submit, closeChannel := f.CHR.PrivateChannel()
+	t.Cleanup(closeChannel)
 	sequence := 0
 	return func() {
 		t.Helper()
@@ -275,12 +279,11 @@ func (f *installLab) watchdogTicker(ctx context.Context, t *testing.T) func() {
 		// acknowledgement via the independent pinned API session.
 		sequence++
 		tag := fmt.Sprintf("lab:tick/%d/", sequence)
-		// Container-shell output from the shared session can arrive after its
-		// SSH command returns. Submit exactly once on a dedicated session.
+		// Submit once. Only the matching native receipt proves completion.
 		command := `{:local id [/system/script/find where name="` + receiptName + `"]; :if (([:len $id]!=1) or ([:tostr [:pick $id 0]]!="` + rid + `")) do={:error "fixture receipt changed"}; ` +
 			`/system/script/set $id comment="` + tag + `entered"; :onerror ignored in={ /system/script/run tikray-watchdog; /system/script/set $id comment="` + tag + `done" } do={ /system/script/set $id comment="` + tag + `failed" }}`
 		runCtx, cancelRun := context.WithTimeout(ctx, 45*time.Second)
-		_, submitErr := f.CHR.RunPrivateFresh(runCtx, command)
+		_, submitErr := submit(runCtx, command)
 		cancelRun()
 		proofCtx, cancelProof := context.WithTimeout(ctx, 10*time.Second)
 		defer cancelProof()
