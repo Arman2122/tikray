@@ -2,14 +2,41 @@ name: RouterOS CHR
 
 on:
   pull_request:
-  push:
-    branches: [main]
     paths-ignore:
+      - '**/*.md'
       - docs/**
       - test/e2e/results/**
+  push:
+    branches: [main]
+    paths:
+      - cmd/**
+      - deploy/**
+      - internal/**
+      - '!internal/**/*_test.go'
+      - '!cmd/**/*_test.go'
+      - routeros/**
+      - scripts/bootstrap.rsc.tmpl
+      - scripts/build*.sh
+      - scripts/test-*.sh
+      - test/e2e/**
+      - '!test/e2e/results/**'
+      - test/lab/**
+      - go.mod
+      - go.sum
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:
+    inputs:
+      target:
+        description: RouterOS target
+        type: choice
+        default: arm64
+        options: [arm64, stable, long-term, all]
+      suite:
+        description: Test group
+        type: choice
+        default: full
+        options: [full, clean-install, install-uninstall, routing-outage, watchdog, runner-update]
 
 permissions:
   contents: read
@@ -19,15 +46,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      key: ${{ steps.week.outputs.key }}
+      hit: ${{ steps.proof.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Identify unchanged nightly inputs
+        id: week
+        if: github.event_name == 'schedule'
+        run: |
+          set -o pipefail
+          if refs=$(git ls-remote --tags --refs https://github.com/XTLS/xray-core) && [[ -n "$refs" ]]; then
+            upstream=$(printf '%s' "$refs" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+            echo "key=chr-full-$(date -u +%G-%V)-$GITHUB_SHA-$upstream" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/restore@v4
+        id: proof
+        if: steps.week.outputs.key != ''
+        with:
+          path: .chr-passed
+          key: ${{ steps.week.outputs.key }}
+          lookup-only: true
+      - id: select
+        env:
+          TARGET: ${{ inputs.target }}
+          SUITE: ${{ inputs.suite }}
+          HIT: ${{ steps.proof.outputs.cache-hit }}
+        run: |
+          matrix=$(scripts/chr-matrix.sh "$GITHUB_EVENT_NAME" "$TARGET" "$SUITE" "$HIT")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   acceptance:
+    needs: plan
     name: CHR ${{ matrix.target.version }} ${{ matrix.target.ros_arch }} / ${{ matrix.group }}
     runs-on: ubuntu-26.04
     timeout-minutes: 210
     strategy:
       fail-fast: false
-      matrix:
-        target: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[{"version":"7.25.3","ros_arch":"arm64","go_arch":"arm64"}]' || '[{"version":"7.25.3","ros_arch":"x86_64","go_arch":"amd64"},{"version":"7.24.6","ros_arch":"x86_64","go_arch":"amd64"}]') }}
-        group: [install-uninstall, routing-outage, watchdog, runner-update]
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       TIKRAY_LAB_CHANNEL: ${{ matrix.target.version }}
       TIKRAY_LAB_ARCH: ${{ matrix.target.ros_arch }}
@@ -105,22 +166,8 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          run_chr() {
-            TIKRAY_LAB_RESULTS="$2" sudo --preserve-env=PATH,GOMODCACHE,GOCACHE,TIKRAY_LAB_CACHE,TIKRAY_LAB_XRAY,TIKRAY_LAB_IMAGES,TIKRAY_LAB_RESULTS \
-              scripts/test-m3-chr.sh "$TIKRAY_LAB_CHANNEL" "$TIKRAY_LAB_ARCH" "$1"
-          }
-          case "$GROUP" in
-            install-uninstall) run_chr '^TestM3(Install|Uninstall)$' "$TIKRAY_LAB_RESULTS" ;;
-            routing-outage) run_chr '^TestM3(Routing|Outage)$' "$TIKRAY_LAB_RESULTS" ;;
-            watchdog)
-              for check in control_restart runner_restart control_update_and_revert reboot_mid_update; do
-                echo "Running watchdog check $check"
-                mkdir "$TIKRAY_LAB_RESULTS/$check"
-                run_chr "^TestM3Watchdog$/^$check$" "$TIKRAY_LAB_RESULTS/$check"
-              done ;;
-            runner-update)
-              run_chr '^TestM3Watchdog$/^runner_update_and_revert$' "$TIKRAY_LAB_RESULTS" ;;
-          esac
+          sudo --preserve-env=PATH,GOMODCACHE,GOCACHE,TIKRAY_LAB_CACHE,TIKRAY_LAB_XRAY,TIKRAY_LAB_IMAGES,TIKRAY_LAB_RESULTS,TIKRAY_LAB_CHANNEL,TIKRAY_LAB_ARCH \
+            scripts/run-chr-group.sh "$GROUP"
       - uses: actions/upload-artifact@v4
         with:
           name: chr-${{ matrix.target.version }}-${{ matrix.target.ros_arch }}-${{ matrix.group }}
@@ -128,4 +175,17 @@ jobs:
             ${{ runner.temp }}/chr-results/**/*.json
             ${{ runner.temp }}/tested-xray.txt
           if-no-files-found: error
+          retention-days: 7
+
+  remember:
+    needs: [plan, acceptance]
+    if: success() && needs.plan.outputs.key != '' && needs.plan.outputs.hit != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # Cache a success marker only. Guest images and working state stay private.
+      - run: touch .chr-passed
+      - uses: actions/cache/save@v4
+        with:
+          path: .chr-passed
+          key: ${{ needs.plan.outputs.key }}
 

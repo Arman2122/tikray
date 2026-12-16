@@ -39,6 +39,20 @@ make ui
 make test-browser
 ```
 
+## Selecting RouterOS checks
+
+Open **Actions → RouterOS CHR → Run workflow**. For a release, select **all** and **full** on the exact commit being published. For a single failure, use **Re-run failed jobs** on the original workflow or select just that target and group. The defaults run the full ARM64 matrix.
+
+| Target | RouterOS | Architecture |
+|---|---|---|
+| stable | 7.25.3 | x86_64 |
+| long-term | 7.24.6 | x86_64 |
+| arm64 | 7.25.3 | ARM64 |
+
+The `clean-install` group boots a guest and checks a signed installation. It is the quick nightly check after a successful full ARM64 run with the same commit and upstream tags in the same UTC week. A cache miss or unavailable upstream metadata selects the full matrix. Explicit runs never reuse a prior success.
+
+The paired suites share a build and run in separate network, mount and PID namespaces on one worker. Each gets a private copy of the prepared guest cache and its own result directory. Either failure fails the group. Upload only the reviewed results. Guest disks, state and logs must remain local to the runner.
+
 ## Coding Standards
 
 - **Standard library first** — Avoid adding external Go or npm dependencies unless strictly justified; RouterOS containers have tight flash and RAM budgets.

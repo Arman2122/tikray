@@ -61,7 +61,7 @@ func TestBootstrapTrustAndReleaseLines(t *testing.T) {
 
 func TestReleaseCHRTargets(t *testing.T) {
 	const version = "7.25.3"
-	matrix := projectFile(t, ".github/workflows/chr.yml")
+	matrix := projectFile(t, "scripts/chr-matrix.sh")
 	runner := projectFile(t, "scripts/test-m3-chr.sh")
 	for _, arch := range []string{"x86_64", "arm64"} {
 		if !strings.Contains(matrix, `"version":"`+version+`","ros_arch":"`+arch+`"`) || !strings.Contains(runner, version+"-"+arch) {

@@ -244,7 +244,7 @@ Lab habits that saved time:
 - Kill leftover QEMU processes by PID, never with `pkill -f`.
 - Start dockerd for an image build and stop it afterwards.
 
-CI (`.github/workflows/ci.yml`) runs `make test`, the compat suite on the oldest and the newest two xray releases, and the image builds on every push and PR. The separate [CHR workflow](../../.github/workflows/chr.yml) runs x86_64 on pull requests and selected main pushes, and ARM64 on schedule or manual dispatch.
+[Standard CI](../../.github/workflows/ci.yml) runs on branch pushes and PRs. [RouterOS CHR](../../.github/workflows/chr.yml) runs both x86_64 matrices on relevant main pushes and non-documentation PRs. Nightly ARM64 runs use the full matrix until a successful scheduled run for the same commit, upstream tags and UTC week. Later nights still run a clean installation. Select a target and group manually for a focused replay. See [Contributing](../../CONTRIBUTING.md) for the full release check.
 
 ## Code map
 

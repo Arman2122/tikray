@@ -48,3 +48,11 @@ Ruling: Move the stable CHR target and 7.25 package filename to 7.25.3 while kee
 Ruling: Import both signed image pairs on isolated CHR guests before publishing — the usual acceptance workflow builds separate watchdog fixtures and cannot prove that the exact public archives install — release jobs take longer and depend on MikroTik downloads.
 
 Ruling: Use one dedicated SSH connection for the lab's explicit watchdog ticks, with a new command channel for each tick — opening a connection per tick lost command submissions during the backoff check on 7.25.3 x86_64 and ARM64, while both a slower diagnostic run and a dedicated connection passed on both architectures with the same signed images — connection setup failures are now less frequently exercised. Each command is still dispatched only once and must produce the matching receipt on the original independent native API session. The three real scheduler ticks and restart timing checks remain unchanged.
+
+## CI runtime
+
+Ruling: Run independent CHR suites concurrently on each disposable runner with separate guest caches and namespaces — a serial routing and outage job took over an hour even with all other targets running in parallel — simultaneous emulation increases CPU and disk demand. Both exits and independent evidence remain required.
+
+Ruling: After a successful full scheduled ARM64 matrix, run a clean ARM64 installation on unchanged nights in the same UTC week — unchanged inputs previously repeated every long-running suite daily — regressions caused solely by the runner environment may wait for the next full run. Changed inputs, missing markers and explicit full runs always exercise the complete matrix.
+
+Ruling: Reserve the expensive main-branch matrix for changes to runtime, packaging and lab inputs and stop duplicate branch CI on release tags — the release workflow already rebuilds, tests and imports the signed artifacts — CI-only changes need a targeted manual run to exercise the hosted environment.
