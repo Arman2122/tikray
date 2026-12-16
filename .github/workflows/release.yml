@@ -134,7 +134,7 @@ jobs:
           for image in tikray tikray-runner; do
             for arch in amd64 arm64; do
               docker tag "tikray/$image:$arch" "ghcr.io/$owner/$image:$RELEASE_TAG-$arch"
-              docker push "ghcr.io/$owner/$image:$RELEASE_TAG-$arch"
+              scripts/push-release-image.sh "ghcr.io/$owner/$image:$RELEASE_TAG-$arch"
             done
           done
 

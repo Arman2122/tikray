@@ -56,3 +56,5 @@ Ruling: Run independent CHR suites concurrently on each disposable runner with s
 Ruling: After a successful full scheduled ARM64 matrix, run a clean ARM64 installation on unchanged nights in the same UTC week — unchanged inputs previously repeated every long-running suite daily — regressions caused solely by the runner environment may wait for the next full run. Changed inputs, missing markers and explicit full runs always exercise the complete matrix.
 
 Ruling: Reserve the expensive main-branch matrix for changes to runtime, packaging and lab inputs and stop duplicate branch CI on release tags — the release workflow already rebuilds, tests and imports the signed artifacts — CI-only changes need a targeted manual run to exercise the hosted environment.
+
+Ruling: Retry a transient registry push up to three times using the same tagged local image — a single unknown-blob response after the 7.25.3 imports otherwise requires a new build, signing and CHR run — a persistent outage can add 35 seconds before failure. Authorization and unclassified errors fail immediately.
